@@ -5,7 +5,10 @@ import ProtectedRoute from './components/ProtectedRoute'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import AuthPage from './pages/AuthPage'
 import DashboardPage from './pages/DashboardPage'
+import GameRoomPage from './pages/GameRoomPage'
+import LocalGamePage from './pages/LocalGamePage'
 import ModerationPage from './pages/ModerationPage'
+import PlayLobbyPage from './pages/PlayLobbyPage'
 import ProfilePage from './pages/ProfilePage'
 
 function HomeRoute() {
@@ -17,6 +20,8 @@ function HomeRoute() {
 }
 
 const PROTECTED_PAGES = [
+  { path: ROUTES.PLAY, element: <PlayLobbyPage /> },
+  { path: ROUTES.GAME, element: <GameRoomPage /> },
   { path: ROUTES.PROFILE, element: <ProfilePage /> },
   { path: ROUTES.MODERATION, element: <ModerationPage /> },
 ]
@@ -27,6 +32,7 @@ function ApplicationRoutes() {
       <Route element={<AppLayout />}>
         <Route path={ROUTES.HOME} element={<HomeRoute />} />
         <Route path={ROUTES.AUTH} element={<AuthPage />} />
+        <Route path={ROUTES.LOCAL} element={<LocalGamePage />} />
         {PROTECTED_PAGES.map((page) => (
           <Route
             key={page.path}

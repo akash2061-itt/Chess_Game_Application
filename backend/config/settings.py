@@ -32,6 +32,7 @@ INSTALLED_APPS = [
     "channels",
     "apps.accounts",
     "apps.moderation",
+    "apps.games",
 ]
 
 MIDDLEWARE = [
@@ -141,3 +142,4 @@ else:
     }
 
 STOCKFISH_PATH = os.getenv("STOCKFISH_PATH", "").strip()
+RECONNECT_TIMEOUT_SECONDS = int(os.getenv("RECONNECT_TIMEOUT_SECONDS", "60"))
