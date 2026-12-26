@@ -5,6 +5,7 @@ import {
   BEST_MOVE_ARROW_COLOR,
   CLIPBOARD_FEEDBACK_MS,
   DEFAULT_EVAL_TEXT,
+  GAME_STATUS,
   MOVE_CLASSIFICATION,
   PLAYER_COLOR,
 } from '../app/constants'
@@ -49,6 +50,65 @@ function formatBubbleHeadline(notation, classification) {
     return `${notation} is a book move`
   }
   return `${notation} is ${article} ${label}`
+}
+
+function buildReviewMarkers({
+  isShowingBestPosition,
+  isFinalCompletedPly,
+  currentReview,
+  record,
+  displayFen,
+  lastMoveUci,
+}) {
+  if (isShowingBestPosition) {
+    return []
+  }
+  if (isFinalCompletedPly) {
+    return buildCoachMoveMarkers(
+      currentReview
+        ? { classification: currentReview.classification, move_uci: currentReview.uci }
+        : null,
+      {
+        status: record.status,
+        result: record.result,
+        termination: record.termination,
+        current_fen: displayFen,
+        last_move_uci: lastMoveUci,
+      }
+    )
+  }
+  if (currentReview) {
+    return [
+      {
+        fromSquare: currentReview.uci.slice(0, 2),
+        toSquare: currentReview.uci.slice(2, 4),
+        classification: currentReview.classification,
+      },
+    ]
+  }
+  return []
+}
+
+function ReviewMoveButton({ move, review, isActive, onSelect }) {
+  return (
+    <button
+      type="button"
+      className={`replay-move-btn ${isActive ? 'replay-move-active' : ''}`}
+      onClick={onSelect}
+    >
+      {move.notation}
+      {review && (
+        <span
+          className="review-count-dot"
+          title={MOVE_MARKER_STYLES[review.classification]?.label}
+          style={{
+            marginLeft: '0.35rem',
+            backgroundColor: MOVE_MARKER_STYLES[review.classification]?.badgeBg,
+          }}
+        />
+      )}
+    </button>
+  )
 }
 
 function formatReviewComment(comment, isOpponentMove) {
@@ -239,46 +299,20 @@ export default function GameReplayPage() {
       ? currentMove.uci
       : ''
 
-  const reviewMarkers = (() => {
-    if (isShowingBestPosition) {
-      return []
-    }
-    if (plyIndex === totalPlies && record.status === 'COMPLETED') {
-      return buildCoachMoveMarkers(
-        currentReview
-          ? { classification: currentReview.classification, move_uci: currentReview.uci }
-          : null,
-        {
-          status: record.status,
-          result: record.result,
-          termination: record.termination,
-          current_fen: displayFen,
-          last_move_uci: lastMoveUci,
-        }
-      )
-    }
-    if (currentReview) {
-      return [
-        {
-          fromSquare: currentReview.uci.slice(0, 2),
-          toSquare: currentReview.uci.slice(2, 4),
-          classification: currentReview.classification,
-        },
-      ]
-    }
-    return []
-  })()
+  const reviewMarkers = buildReviewMarkers({
+    isShowingBestPosition,
+    isFinalCompletedPly: plyIndex === totalPlies && record.status === GAME_STATUS.COMPLETED,
+    currentReview,
+    record,
+    displayFen,
+    lastMoveUci,
+  })
 
-  const reviewArrows = (() => {
-    if (analysisArrows.length > 0) {
-      return analysisArrows
-    }
-    if (isShowingBestPosition) {
-      const arrow = buildMoveArrow(currentReview.best_move_uci, BEST_MOVE_ARROW_COLOR)
-      return arrow ? [arrow] : []
-    }
-    return []
-  })()
+  const bestMoveArrow = isShowingBestPosition
+    ? buildMoveArrow(currentReview.best_move_uci, BEST_MOVE_ARROW_COLOR)
+    : null
+  const reviewArrows =
+    analysisArrows.length > 0 ? analysisArrows : bestMoveArrow ? [bestMoveArrow] : []
 
   const handleCopyShareLink = async () => {
     try {
@@ -555,55 +589,27 @@ export default function GameReplayPage() {
                     <tr key={pair.moveNumber}>
                       <td className="muted">{pair.moveNumber}.</td>
                       <td>
-                        <button
-                          type="button"
-                          className={`replay-move-btn ${
-                            plyIndex === pair.whitePly ? 'replay-move-active' : ''
-                          }`}
-                          onClick={() => {
+                        <ReviewMoveButton
+                          move={pair.whiteMove}
+                          review={whiteReview}
+                          isActive={plyIndex === pair.whitePly}
+                          onSelect={() => {
                             setIsAutoPlaying(false)
                             setPlyIndex(pair.whitePly)
                           }}
-                        >
-                          {pair.whiteMove.notation}
-                          {whiteReview && (
-                            <span
-                              className="review-count-dot"
-                              title={MOVE_MARKER_STYLES[whiteReview.classification]?.label}
-                              style={{
-                                marginLeft: '0.35rem',
-                                backgroundColor:
-                                  MOVE_MARKER_STYLES[whiteReview.classification]?.badgeBg,
-                              }}
-                            />
-                          )}
-                        </button>
+                        />
                       </td>
                       <td>
                         {pair.blackMove && (
-                          <button
-                            type="button"
-                            className={`replay-move-btn ${
-                              plyIndex === pair.blackPly ? 'replay-move-active' : ''
-                            }`}
-                            onClick={() => {
+                          <ReviewMoveButton
+                            move={pair.blackMove}
+                            review={blackReview}
+                            isActive={plyIndex === pair.blackPly}
+                            onSelect={() => {
                               setIsAutoPlaying(false)
                               setPlyIndex(pair.blackPly)
                             }}
-                          >
-                            {pair.blackMove.notation}
-                            {blackReview && (
-                              <span
-                                className="review-count-dot"
-                                title={MOVE_MARKER_STYLES[blackReview.classification]?.label}
-                                style={{
-                                  marginLeft: '0.35rem',
-                                  backgroundColor:
-                                    MOVE_MARKER_STYLES[blackReview.classification]?.badgeBg,
-                                }}
-                              />
-                            )}
-                          </button>
+                          />
                         )}
                       </td>
                     </tr>

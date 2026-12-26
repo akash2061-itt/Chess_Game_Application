@@ -1,4 +1,5 @@
 import { GAME_RESULT, MOVE_CLASSIFICATION, PLAYER_COLOR } from '../app/constants'
+import { formatTermination } from '../features/chess/gameFormatters'
 import { MOVE_MARKER_STYLES } from '../features/chess/moveMarkers'
 import MoveMarkerBadge from './MoveMarkerBadge'
 
@@ -26,7 +27,7 @@ const CLASSIFICATION_ORDER = [
 ]
 
 function formatTerminationText(termination) {
-  return TERMINATION_LABELS[termination] || (termination ? termination.replaceAll('_', ' ') : 'Game Complete')
+  return TERMINATION_LABELS[termination] || formatTermination(termination) || 'Game Complete'
 }
 
 function buildResultScore(result) {

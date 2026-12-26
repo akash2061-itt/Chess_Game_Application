@@ -40,6 +40,20 @@ def _relationship_status_for(user_id: int, other_user_id: int, friendships_by_ot
     return "NONE"
 
 
+def _upsert_friendship(existing: Friendship | None, requester, addressee, status: str) -> Friendship:
+    if existing:
+        existing.requester = requester
+        existing.addressee = addressee
+        existing.status = status
+        existing.save(update_fields=["requester", "addressee", "status", "updated_at"])
+        return existing
+    return Friendship.objects.create(
+        requester=requester,
+        addressee=addressee,
+        status=status,
+    )
+
+
 def _serialize_friendship_entry(friendship: Friendship, current_user_id: int) -> dict:
     other_user = (
         friendship.addressee if friendship.requester_id == current_user_id else friendship.requester
@@ -215,17 +229,8 @@ class SocialService:
                 raise ValidationError("A pending friend request already exists.")
             if existing.status == Friendship.Status.BLOCKED:
                 raise PermissionDenied("Cannot send a friend request to this player.")
-            existing.requester = requester
-            existing.addressee = addressee
-            existing.status = Friendship.Status.PENDING
-            existing.save(update_fields=["requester", "addressee", "status", "updated_at"])
-            friendship = existing
-        else:
-            friendship = Friendship.objects.create(
-                requester=requester,
-                addressee=addressee,
-                status=Friendship.Status.PENDING,
-            )
+
+        friendship = _upsert_friendship(existing, requester, addressee, Friendship.Status.PENDING)
 
         self.notification_service.notify(
             recipient=addressee,
@@ -259,10 +264,7 @@ class SocialService:
             other_user = (
                 friendship.addressee if friendship.requester_id == user.id else friendship.requester
             )
-            friendship.requester = user
-            friendship.addressee = other_user
-            friendship.status = Friendship.Status.BLOCKED
-            friendship.save(update_fields=["requester", "addressee", "status", "updated_at"])
+            friendship = _upsert_friendship(friendship, user, other_user, Friendship.Status.BLOCKED)
             return _serialize_friendship_entry(friendship, user.id)
 
         if friendship.addressee_id != user.id or friendship.status != Friendship.Status.PENDING:
@@ -299,18 +301,7 @@ class SocialService:
             raise ValidationError("You cannot block yourself.")
         target = self._get_active_target_user(target_user_id)
         existing = self._get_friendship_between(user.id, target.id)
-        if existing:
-            existing.requester = user
-            existing.addressee = target
-            existing.status = Friendship.Status.BLOCKED
-            existing.save(update_fields=["requester", "addressee", "status", "updated_at"])
-            friendship = existing
-        else:
-            friendship = Friendship.objects.create(
-                requester=user,
-                addressee=target,
-                status=Friendship.Status.BLOCKED,
-            )
+        friendship = _upsert_friendship(existing, user, target, Friendship.Status.BLOCKED)
         return _serialize_friendship_entry(friendship, user.id)
 
     def send_game_invitation(self, *, game_id, sender, recipient_id: int) -> dict:

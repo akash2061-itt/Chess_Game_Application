@@ -52,14 +52,34 @@ def _safe_top_move(analysis: dict) -> dict | None:
     return best_moves[0] if best_moves else None
 
 
+ACCURACY_MIN = 0.0
+ACCURACY_MAX = 100.0
+ACCURACY_SCALE = 103.1668
+ACCURACY_DECAY = -0.04354
+ACCURACY_OFFSET = 3.1669
+
+
 def _compute_accuracy_percent(cp_losses: list[int]) -> float:
     if not cp_losses:
-        return 100.0
+        return ACCURACY_MAX
     per_move_scores = [
-        max(0.0, min(100.0, 103.1668 * math.exp(-0.04354 * max(0, loss)) - 3.1669))
+        max(
+            ACCURACY_MIN,
+            min(
+                ACCURACY_MAX,
+                ACCURACY_SCALE * math.exp(ACCURACY_DECAY * max(0, loss)) - ACCURACY_OFFSET,
+            ),
+        )
         for loss in cp_losses
     ]
     return round(sum(per_move_scores) / len(per_move_scores), 1)
+
+
+def _checkmate_outcome_values(board: chess.Board) -> tuple[str, str, int]:
+    winner_color = COLOR_WHITE if board.turn == chess.BLACK else COLOR_BLACK
+    mate_cp = ENGINE_MATE_CENTIPAWNS if winner_color == COLOR_WHITE else -ENGINE_MATE_CENTIPAWNS
+    result_text = RESULT_WHITE_WIN_TEXT if winner_color == COLOR_WHITE else RESULT_BLACK_WIN_TEXT
+    return winner_color, result_text, mate_cp
 
 
 def _empty_classification_summary() -> dict:
@@ -137,9 +157,7 @@ class ChessCoachService:
         if not board_after_ai.is_checkmate():
             return move_comment, tip_comment, final_eval_text, final_white_cp
 
-        winner_color = COLOR_WHITE if board_after_ai.turn == chess.BLACK else COLOR_BLACK
-        mate_cp = ENGINE_MATE_CENTIPAWNS if winner_color == COLOR_WHITE else -ENGINE_MATE_CENTIPAWNS
-        result_text = RESULT_WHITE_WIN_TEXT if winner_color == COLOR_WHITE else RESULT_BLACK_WIN_TEXT
+        winner_color, result_text, mate_cp = _checkmate_outcome_values(board_after_ai)
 
         if winner_color != player_color:
             return (
@@ -298,9 +316,7 @@ class ChessCoachService:
             eval_text = analyses[index + 1]["evaluation"]
             centipawns = top_after["centipawns"] if top_after else (top_before["centipawns"] if top_before else 0)
             if board_after.is_checkmate():
-                winner_color = COLOR_WHITE if board_after.turn == chess.BLACK else COLOR_BLACK
-                eval_text = RESULT_WHITE_WIN_TEXT if winner_color == COLOR_WHITE else RESULT_BLACK_WIN_TEXT
-                centipawns = ENGINE_MATE_CENTIPAWNS if winner_color == COLOR_WHITE else -ENGINE_MATE_CENTIPAWNS
+                _, eval_text, centipawns = _checkmate_outcome_values(board_after)
 
             target_summary = white_summary if player_color == COLOR_WHITE else black_summary
             target_losses = white_losses if player_color == COLOR_WHITE else black_losses

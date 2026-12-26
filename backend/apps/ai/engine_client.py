@@ -90,6 +90,26 @@ def _score_to_eval_and_cp(score_obj) -> tuple[str, int]:
     return _format_centipawns(centipawns), centipawns
 
 
+def _extract_pv_move_entries(board: chess.Board, analysis_results) -> list[dict]:
+    entries = analysis_results if isinstance(analysis_results, list) else [analysis_results]
+    best_moves = []
+    for entry in entries:
+        pv_moves = entry.get("pv") or []
+        if not pv_moves or pv_moves[0] not in board.legal_moves:
+            continue
+        first_move = pv_moves[0]
+        eval_text, centipawns = _score_to_eval_and_cp(entry["score"].white())
+        best_moves.append(
+            {
+                "uci": first_move.uci(),
+                "san": board.san(first_move),
+                "evaluation": eval_text,
+                "centipawns": centipawns,
+            }
+        )
+    return best_moves
+
+
 def _evaluate_material_and_center(board: chess.Board, perspective_color: bool) -> int:
     if board.is_checkmate():
         return -CHECKMATE_SCORE if board.turn == perspective_color else CHECKMATE_SCORE
@@ -173,25 +193,10 @@ class StockfishEngineClient(IChessEngineClient):
                     depth=AI_ANALYSIS_DEPTH,
                 )
                 analysis_results = engine.analyse(board, limit, multipv=multipv)
-                if isinstance(analysis_results, dict):
-                    analysis_results = [analysis_results]
-
-                best_moves = []
-                for entry in analysis_results:
-                    pv_moves = entry.get("pv") or []
-                    if not pv_moves or pv_moves[0] not in board.legal_moves:
-                        continue
-                    first_move = pv_moves[0]
-                    eval_text, centipawns = _score_to_eval_and_cp(entry["score"].white())
-                    best_moves.append(
-                        {
-                            "uci": first_move.uci(),
-                            "san": board.san(first_move),
-                            "evaluation": eval_text,
-                            "centipawns": centipawns,
-                        }
-                    )
-                return _build_analysis_response(self.engine_name, best_moves)
+                return _build_analysis_response(
+                    self.engine_name,
+                    _extract_pv_move_entries(board, analysis_results),
+                )
         except (
             chess.engine.EngineError,
             chess.engine.EngineTerminatedError,
@@ -215,25 +220,10 @@ class StockfishEngineClient(IChessEngineClient):
                         results.append(_build_analysis_response(self.engine_name, []))
                         continue
                     entry = engine.analyse(board, limit, multipv=1)
-                    if isinstance(entry, list):
-                        entry = entry[0] if entry else {}
-                    pv_moves = entry.get("pv") or []
-                    if not pv_moves or pv_moves[0] not in board.legal_moves:
-                        results.append(_build_analysis_response(self.engine_name, []))
-                        continue
-                    first_move = pv_moves[0]
-                    eval_text, centipawns = _score_to_eval_and_cp(entry["score"].white())
                     results.append(
                         _build_analysis_response(
                             self.engine_name,
-                            [
-                                {
-                                    "uci": first_move.uci(),
-                                    "san": board.san(first_move),
-                                    "evaluation": eval_text,
-                                    "centipawns": centipawns,
-                                }
-                            ],
+                            _extract_pv_move_entries(board, entry),
                         )
                     )
             return results

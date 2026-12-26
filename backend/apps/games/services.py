@@ -667,18 +667,9 @@ class GameService:
 
     def build_game_record_payload(self, game: Game) -> dict:
         from apps.learning.openings import identify_opening
-        from apps.ratings.models import RatingHistory
 
         state_payload = self.build_game_state_payload(game)
         move_history_uci = [move["uci"] for move in state_payload["moves"]]
-        rating_changes = {}
-        for entry in RatingHistory.objects.filter(game=game):
-            rating_changes[str(entry.player_id)] = {
-                "old_rating": entry.old_rating,
-                "new_rating": entry.new_rating,
-                "rating_delta": entry.rating_delta,
-                "outcome": entry.outcome,
-            }
 
         return {
             **state_payload,
@@ -686,7 +677,21 @@ class GameService:
             "duration_seconds": self._calculate_duration_seconds(game),
             "started_at": game.started_at.isoformat() if game.started_at else None,
             "ended_at": game.ended_at.isoformat() if game.ended_at else None,
-            "rating_changes": rating_changes,
+        }
+
+    def _load_rating_changes(self, game: Game) -> dict:
+        if not game.ratings_applied and game.status != Game.Status.COMPLETED:
+            return {}
+        from apps.ratings.models import RatingHistory
+
+        return {
+            str(entry.player_id): {
+                "old_rating": entry.old_rating,
+                "new_rating": entry.new_rating,
+                "rating_delta": entry.rating_delta,
+                "outcome": entry.outcome,
+            }
+            for entry in RatingHistory.objects.filter(game=game)
         }
 
     def build_game_state_payload(self, game: Game, current_time: datetime | None = None) -> dict:
@@ -694,17 +699,7 @@ class GameService:
         clock_payload = self.build_clock_payload(game, current_time=now)
         is_active = game.status == Game.Status.ACTIVE
         moves_list = [_serialize_move(move) for move in game.moves.order_by("move_number")]
-        rating_changes = {}
-        if game.ratings_applied:
-            from apps.ratings.models import RatingHistory
-
-            for entry in RatingHistory.objects.filter(game=game):
-                rating_changes[str(entry.player_id)] = {
-                    "old_rating": entry.old_rating,
-                    "new_rating": entry.new_rating,
-                    "rating_delta": entry.rating_delta,
-                    "outcome": entry.outcome,
-                }
+        rating_changes = self._load_rating_changes(game)
 
         return {
             "game_id": str(game.id),
