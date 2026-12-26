@@ -45,6 +45,9 @@ INSTALLED_APPS = [
     "apps.matchmaking",
     "apps.ai",
     "apps.learning",
+    "apps.notifications",
+    "apps.social",
+    "apps.chat",
 ]
 
 MIDDLEWARE = [

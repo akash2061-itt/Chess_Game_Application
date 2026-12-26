@@ -61,6 +61,7 @@ class CreateGameView(APIView):
                 game_mode=serializer.validated_data["game_mode"],
                 initial_seconds=time_control.get("initial_seconds", DEFAULT_INITIAL_SECONDS),
                 increment_seconds=time_control.get("increment_seconds", DEFAULT_INCREMENT_SECONDS),
+                is_rated=serializer.validated_data.get("is_rated"),
             )
         except GameDomainError as error:
             return map_domain_error_response(error)

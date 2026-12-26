@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   CLIPBOARD_FEEDBACK_MS,
   DEFAULT_RECONNECT_TIMEOUT_SECONDS,
@@ -9,7 +9,10 @@ import {
 import { gameReplayPath, ROUTES } from '../app/routes'
 import BoardThemeSelect from '../components/BoardThemeSelect'
 import ChessBoard from '../components/ChessBoard'
+import GameChatPanel from '../components/GameChatPanel'
 import GameClock from '../components/GameClock'
+import GameInviteModal from '../components/GameInviteModal'
+import GameOverModal from '../components/GameOverModal'
 import MoveListPanel from '../components/MoveListPanel'
 import PromotionModal from '../components/PromotionModal'
 import { useAuth } from '../context/AuthContext'
@@ -17,7 +20,10 @@ import { DEFAULT_BOARD_THEME } from '../features/chess/boardThemes'
 import { isPromotionMove, parseFenBoard } from '../features/chess/fenUtils'
 import { formatOutcomeLabel, formatTimeControl } from '../features/chess/gameFormatters'
 import { applyLocalMove } from '../features/chess/localChessRules'
+import { buildCoachMoveMarkers } from '../features/chess/moveMarkers'
+import { createFriendChallenge } from '../features/social/challengeFriend'
 import { useGameSocket } from '../hooks/useGameSocket'
+import { chatApi } from '../services/chatApi'
 import { gamesApi } from '../services/gamesApi'
 
 function secondsRemainingBeforeForfeit(disconnectedAtIso, timeoutSeconds, currentTimeMs) {
@@ -31,6 +37,8 @@ function secondsRemainingBeforeForfeit(disconnectedAtIso, timeoutSeconds, curren
 
 export default function GameRoomPage() {
   const { gameId } = useParams()
+  const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
   const { user } = useAuth()
 
   const [gameState, setGameState] = useState(null)
@@ -42,7 +50,23 @@ export default function GameRoomPage() {
   const [confirmingResign, setConfirmingResign] = useState(false)
   const [boardTheme, setBoardTheme] = useState(DEFAULT_BOARD_THEME)
   const [tickNowMs, setTickNowMs] = useState(Date.now())
+  const [chatMessages, setChatMessages] = useState([])
+  const [showInviteModal, setShowInviteModal] = useState(false)
+  const [summaryDismissed, setSummaryDismissed] = useState(false)
   const authoritativeStateRef = useRef(null)
+
+  useEffect(() => {
+    setSummaryDismissed(false)
+  }, [gameId])
+
+  useEffect(() => {
+    if (searchParams.get('invite') === '1' && gameState?.status === GAME_STATUS.WAITING) {
+      setShowInviteModal(true)
+      const nextParams = new URLSearchParams(searchParams)
+      nextParams.delete('invite')
+      setSearchParams(nextParams, { replace: true })
+    }
+  }, [searchParams, setSearchParams, gameState?.status])
 
   const applyAuthoritativeState = useCallback((nextState) => {
     authoritativeStateRef.current = nextState
@@ -84,6 +108,24 @@ export default function GameRoomPage() {
         ? `${statusPayload.username} connected.`
         : `${statusPayload.username} disconnected. Waiting up to 60 seconds to reconnect.`
     )
+    if (
+      statusPayload.connected &&
+      authoritativeStateRef.current?.status === GAME_STATUS.WAITING
+    ) {
+      gamesApi
+        .fetchGame(gameId)
+        .then(applyAuthoritativeState)
+        .catch(() => {})
+    }
+  }, [gameId, applyAuthoritativeState])
+
+  const handleChatMessage = useCallback((chatPayload) => {
+    setChatMessages((previous) => {
+      if (previous.some((item) => item.id === chatPayload.id)) {
+        return previous
+      }
+      return [...previous, chatPayload]
+    })
   }, [])
 
   const handleSocketError = useCallback((errorPayload) => {
@@ -107,19 +149,52 @@ export default function GameRoomPage() {
           setErrorMessage(error.message)
         }
       })
+    chatApi
+      .fetchMessages(gameId)
+      .then((history) => {
+        if (active && Array.isArray(history)) {
+          setChatMessages(history)
+        }
+      })
+      .catch(() => {})
     return () => {
       active = false
     }
   }, [gameId, applyAuthoritativeState])
 
-  const { connectionStatus, sendMove, sendResign, sendDrawAction, requestClockSync } = useGameSocket({
+  const {
+    connectionStatus,
+    sendMove,
+    sendResign,
+    sendDrawAction,
+    requestClockSync,
+    sendChatMessage,
+  } = useGameSocket({
     gameId,
     enabled: Boolean(gameId && user),
     onState: applyAuthoritativeState,
     onClock: applyClockUpdate,
     onPlayerStatus: handlePlayerStatus,
+    onChat: handleChatMessage,
     onError: handleSocketError,
   })
+
+  const handleSendChat = useCallback(
+    async (content, messageType) => {
+      if (sendChatMessage(content, messageType)) {
+        return true
+      }
+      try {
+        const sent = await chatApi.sendMessage(gameId, content, messageType)
+        handleChatMessage(sent)
+        return true
+      } catch (error) {
+        setErrorMessage(error.message)
+        return false
+      }
+    },
+    [gameId, sendChatMessage, handleChatMessage]
+  )
 
   const isGameActive = gameState?.status === GAME_STATUS.ACTIVE
   const anyDisconnected = Boolean(
@@ -303,6 +378,11 @@ export default function GameRoomPage() {
           interactive={isGameActive && Boolean(playerColor)}
           allowedColor={playerColor}
           boardTheme={boardTheme}
+          moveMarkers={
+            gameState.status === GAME_STATUS.COMPLETED
+              ? buildCoachMoveMarkers(null, gameState)
+              : []
+          }
           onMoveAttempt={handleMoveAttempt}
         />
 
@@ -451,9 +531,35 @@ export default function GameRoomPage() {
 
           <MoveListPanel moves={gameState.moves} />
 
+          {gameState.status === GAME_STATUS.WAITING && (
+            <div className="row-actions" style={{ marginTop: '0.75rem' }}>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => setShowInviteModal(true)}
+              >
+                Invite Friend
+              </button>
+            </div>
+          )}
+
+          <GameChatPanel
+            messages={chatMessages}
+            currentUserId={user?.id}
+            disabled={gameState.status === GAME_STATUS.COMPLETED}
+            onSendMessage={handleSendChat}
+          />
+
           <div className="row-actions" style={{ marginTop: '1rem' }}>
             {gameState.status === GAME_STATUS.COMPLETED && (
               <>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => setSummaryDismissed(false)}
+                >
+                  View Summary
+                </button>
                 <Link to={gameReplayPath(gameState.game_id)} className="btn">
                   Replay / Share
                 </Link>
@@ -472,6 +578,67 @@ export default function GameRoomPage() {
           </div>
         </div>
       </div>
+
+      <GameOverModal
+        open={gameState.status === GAME_STATUS.COMPLETED && !summaryDismissed}
+        result={gameState.result}
+        termination={gameState.termination}
+        whiteLabel={gameState.white_player?.username || 'White'}
+        blackLabel={gameState.black_player?.username || 'Black'}
+        playerColor={playerColor}
+        playerRating={
+          playerColor === 'WHITE'
+            ? gameState.white_player?.rating
+            : playerColor === 'BLACK'
+              ? gameState.black_player?.rating
+              : null
+        }
+        ratingDelta={
+          user?.id && gameState.rating_changes?.[String(user.id)]
+            ? gameState.rating_changes[String(user.id)].rating_delta
+            : null
+        }
+        isRated={gameState.is_rated}
+        moveCount={gameState.move_count}
+        timeControlLabel={formatTimeControl(
+          gameState.time_control_category,
+          gameState.initial_seconds,
+          gameState.increment_seconds
+        )}
+        primaryActionLabel="Game Review"
+        onPrimaryAction={() => navigate(`${gameReplayPath(gameState.game_id)}?review=1`)}
+        newGameLabel="New Game"
+        onNewGame={() => navigate(ROUTES.PLAY)}
+        rematchLabel="Rematch"
+        onRematch={async () => {
+          const opponent =
+            playerColor === 'WHITE' ? gameState.black_player : gameState.white_player
+          if (gameState.mode === 'PRIVATE' && opponent?.id) {
+            try {
+              const rematchGame = await createFriendChallenge({
+                friendId: opponent.id,
+                initialSeconds: gameState.initial_seconds,
+                incrementSeconds: gameState.increment_seconds,
+                isRated: gameState.is_rated,
+              })
+              navigate(gameRoomPath(rematchGame.game_id))
+              return
+            } catch (error) {
+              setErrorMessage(error.message)
+              return
+            }
+          }
+          navigate(ROUTES.PLAY)
+        }}
+        onClose={() => setSummaryDismissed(true)}
+      />
+
+      {showInviteModal && (
+        <GameInviteModal
+          gameId={gameState.game_id}
+          onClose={() => setShowInviteModal(false)}
+        />
+      )}
 
       {pendingPromotion && (
         <PromotionModal

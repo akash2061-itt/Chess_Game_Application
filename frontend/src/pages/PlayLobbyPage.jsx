@@ -17,6 +17,7 @@ export default function PlayLobbyPage() {
   const [presets, setPresets] = useState([])
   const [selectedInitial, setSelectedInitial] = useState(DEFAULT_INITIAL_SECONDS)
   const [selectedIncrement, setSelectedIncrement] = useState(DEFAULT_INCREMENT_SECONDS)
+  const [privateIsRated, setPrivateIsRated] = useState(false)
   const [roomCodeInput, setRoomCodeInput] = useState('')
   const [activeGames, setActiveGames] = useState([])
   const [queueState, setQueueState] = useState({ status: QUEUE_STATUS.IDLE })
@@ -97,18 +98,22 @@ export default function PlayLobbyPage() {
     }
   }
 
-  const handleCreatePrivateRoom = async () => {
+  const handleCreatePrivateRoom = async (openInvite = false) => {
     setErrorMessage('')
     setIsSubmitting(true)
     try {
       const createdGame = await gamesApi.createGame({
         game_mode: 'PRIVATE',
+        is_rated: privateIsRated,
         time_control: {
           initial_seconds: Number(selectedInitial),
           increment_seconds: Number(selectedIncrement),
         },
       })
-      navigate(gameRoomPath(createdGame.game_id))
+      const targetPath = openInvite
+        ? `${gameRoomPath(createdGame.game_id)}?invite=1`
+        : gameRoomPath(createdGame.game_id)
+      navigate(targetPath)
     } catch (error) {
       setErrorMessage(error.message)
     } finally {
@@ -224,10 +229,26 @@ export default function PlayLobbyPage() {
               type="button"
               className="btn btn-secondary"
               disabled={isSubmitting}
-              onClick={handleCreatePrivateRoom}
+              onClick={() => handleCreatePrivateRoom(true)}
+            >
+              Play with Friend
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              disabled={isSubmitting}
+              onClick={() => handleCreatePrivateRoom(false)}
             >
               Create Private Room
             </button>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.88rem', cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={privateIsRated}
+                onChange={(event) => setPrivateIsRated(event.target.checked)}
+              />
+              Rated friend / private game
+            </label>
           </div>
         )}
       </div>

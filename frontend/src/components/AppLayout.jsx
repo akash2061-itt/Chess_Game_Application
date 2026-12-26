@@ -1,6 +1,7 @@
 import { NavLink, Outlet } from 'react-router-dom'
 import { buildNavigationLinks, ROUTES } from '../app/routes'
 import { useAuth } from '../context/AuthContext'
+import NotificationBell from './NotificationBell'
 
 export default function AppLayout() {
   const { user, isGuest, loading, logout } = useAuth()
@@ -26,9 +27,12 @@ export default function AppLayout() {
             </NavLink>
           ))}
           {user ? (
-            <button type="button" className="btn btn-secondary" onClick={logout}>
-              Log Out ({user.username})
-            </button>
+            <>
+              <NotificationBell />
+              <button type="button" className="btn btn-secondary" onClick={logout}>
+                Log Out ({user.username})
+              </button>
+            </>
           ) : (
             <NavLink to={ROUTES.AUTH} className="btn">
               {isGuest ? 'Sign In / Register' : 'Log In'}

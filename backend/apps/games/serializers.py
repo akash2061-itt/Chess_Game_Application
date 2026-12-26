@@ -36,6 +36,7 @@ class CreateGameSerializer(serializers.Serializer):
         choices=[Game.Mode.PRIVATE, Game.Mode.ONLINE],
         default=Game.Mode.PRIVATE,
     )
+    is_rated = serializers.BooleanField(required=False, default=None, allow_null=True)
     time_control = TimeControlInputSerializer(required=False)
 
 

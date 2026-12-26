@@ -27,6 +27,25 @@ export default function DashboardPage() {
 
       <div className="grid">
         <div className="card">
+          <h3>Play with Friend</h3>
+          <p className="muted">
+            {isGuest
+              ? 'Registered players only. Sign up to add friends, send invites, and play live private matches.'
+              : 'Challenge a friend from your friends list or start a private room and send an invite.'}
+          </p>
+          {user && (
+            <div className="row-actions">
+              <Link to={ROUTES.FRIENDS} className="btn">
+                Play with Friend
+              </Link>
+              <Link to={ROUTES.PLAY} className="btn btn-secondary">
+                Room Code
+              </Link>
+            </div>
+          )}
+        </div>
+
+        <div className="card">
           <h3>Private Rooms & Live Play</h3>
           <p className="muted">
             {isGuest

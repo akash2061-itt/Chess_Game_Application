@@ -6,6 +6,7 @@ import { AuthProvider, useAuth } from './context/AuthContext'
 import AuthPage from './pages/AuthPage'
 import DailyPuzzlePage from './pages/DailyPuzzlePage'
 import DashboardPage from './pages/DashboardPage'
+import FriendsPage from './pages/FriendsPage'
 import GameReplayPage from './pages/GameReplayPage'
 import GameRoomPage from './pages/GameRoomPage'
 import LeaderboardPage from './pages/LeaderboardPage'
@@ -14,6 +15,7 @@ import MatchHistoryPage from './pages/MatchHistoryPage'
 import ModerationPage from './pages/ModerationPage'
 import PlayAIPage from './pages/PlayAIPage'
 import PlayLobbyPage from './pages/PlayLobbyPage'
+import PlayerProfilePage from './pages/PlayerProfilePage'
 import ProfilePage from './pages/ProfilePage'
 
 function HomeRoute() {
@@ -27,6 +29,7 @@ function HomeRoute() {
 const PROTECTED_PAGES = [
   { path: ROUTES.PLAY, element: <PlayLobbyPage /> },
   { path: ROUTES.GAME, element: <GameRoomPage /> },
+  { path: ROUTES.FRIENDS, element: <FriendsPage /> },
   { path: ROUTES.HISTORY, element: <MatchHistoryPage /> },
   { path: ROUTES.PROFILE, element: <ProfilePage /> },
   { path: ROUTES.MODERATION, element: <ModerationPage /> },
@@ -42,6 +45,7 @@ function ApplicationRoutes() {
         <Route path={ROUTES.PUZZLES} element={<DailyPuzzlePage />} />
         <Route path={ROUTES.LOCAL} element={<LocalGamePage />} />
         <Route path={ROUTES.LEADERBOARD} element={<LeaderboardPage />} />
+        <Route path={ROUTES.PLAYER_PROFILE} element={<PlayerProfilePage />} />
         <Route path={ROUTES.GAME_REPLAY} element={<GameReplayPage />} />
         {PROTECTED_PAGES.map((page) => (
           <Route
