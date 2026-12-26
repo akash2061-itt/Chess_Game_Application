@@ -8,6 +8,18 @@ import {
 import { findKingSquare, parseFenBoard } from './fenUtils'
 
 export const MOVE_MARKER_STYLES = {
+  [MOVE_CLASSIFICATION.BRILLIANT]: {
+    label: 'Brilliant',
+    symbol: '!!',
+    badgeBg: '#1baca6',
+    squareTint: 'rgba(27, 172, 166, 0.44)',
+  },
+  [MOVE_CLASSIFICATION.GREAT]: {
+    label: 'Great',
+    symbol: '!',
+    badgeBg: '#5c8bb0',
+    squareTint: 'rgba(92, 139, 176, 0.44)',
+  },
   [MOVE_CLASSIFICATION.BOOK]: {
     label: 'Book',
     symbol: 'B',

@@ -9,6 +9,7 @@ from .views import (
     AIGameResignView,
     AnalyzePositionView,
     CreateAIGameView,
+    GameReviewView,
     GuestAIMoveView,
 )
 
@@ -47,5 +48,10 @@ urlpatterns = [
         API_ROUTES["AI_GAMES_RESIGN"],
         AIGameResignView.as_view(),
         name=URL_NAMES["AI_GAMES_RESIGN"],
+    ),
+    path(
+        API_ROUTES["GAMES_REVIEW"],
+        GameReviewView.as_view(),
+        name=URL_NAMES["GAMES_REVIEW"],
     ),
 ]

@@ -1,11 +1,22 @@
-import { useCallback, useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
-import { AUTOPLAY_INTERVAL_MS, CLIPBOARD_FEEDBACK_MS } from '../app/constants'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
+import {
+  AUTOPLAY_INTERVAL_MS,
+  BEST_MOVE_ARROW_COLOR,
+  CLIPBOARD_FEEDBACK_MS,
+  DEFAULT_EVAL_TEXT,
+  MOVE_CLASSIFICATION,
+  PLAYER_COLOR,
+} from '../app/constants'
 import { ROUTES } from '../app/routes'
 import AIAnalysisPanel from '../components/AIAnalysisPanel'
 import BoardThemeSelect from '../components/BoardThemeSelect'
 import ChessBoard from '../components/ChessBoard'
+import EvalBar from '../components/EvalBar'
+import GameReviewSummaryModal from '../components/GameReviewSummaryModal'
+import MoveMarkerBadge from '../components/MoveMarkerBadge'
 import OpeningBookPanel from '../components/OpeningBookPanel'
+import { useAuth } from '../context/AuthContext'
 import { DEFAULT_BOARD_THEME } from '../features/chess/boardThemes'
 import { STARTING_FEN } from '../features/chess/fenUtils'
 import {
@@ -14,6 +25,12 @@ import {
   formatTimeControl,
   groupMovesIntoPairs,
 } from '../features/chess/gameFormatters'
+import {
+  buildCoachMoveMarkers,
+  buildMoveArrow,
+  MOVE_MARKER_STYLES,
+} from '../features/chess/moveMarkers'
+import { aiApi } from '../services/aiApi'
 import { gamesApi } from '../services/gamesApi'
 import { puzzlesApi } from '../services/puzzlesApi'
 
@@ -25,8 +42,36 @@ function formatRatingChange(ratingChanges, playerId) {
   return ` (${entry.old_rating} → ${entry.new_rating}, ${formatSignedDelta(entry.rating_delta)})`
 }
 
+function formatBubbleHeadline(notation, classification) {
+  const label = (MOVE_MARKER_STYLES[classification]?.label || classification).toLowerCase()
+  const article = /^[aeiou]/.test(label) ? 'an' : 'a'
+  if (classification === MOVE_CLASSIFICATION.BOOK) {
+    return `${notation} is a book move`
+  }
+  return `${notation} is ${article} ${label}`
+}
+
+function formatReviewComment(comment, isOpponentMove) {
+  if (!comment || !isOpponentMove) {
+    return comment
+  }
+  return comment
+    .replace(/\bThis leaves your\b/gi, 'They leave their')
+    .replace(/\bIt leaves your\b/gi, 'They leave their')
+    .replace(/\bIt allows\b/gi, 'They allow')
+    .replace(/\bYour\b/g, 'Their')
+    .replace(/\byour\b/g, 'their')
+    .replace(/\bYou missed\b/g, 'They missed')
+    .replace(/\bYou could have\b/g, 'They could have')
+    .replace(/\byou\b/g, 'they')
+}
+
 export default function GameReplayPage() {
   const { gameId } = useParams()
+  const [searchParams] = useSearchParams()
+  const { user } = useAuth()
+  const autoReviewTriggeredRef = useRef(false)
+
   const [record, setRecord] = useState(null)
   const [plyIndex, setPlyIndex] = useState(0)
   const [isAutoPlaying, setIsAutoPlaying] = useState(false)
@@ -34,12 +79,33 @@ export default function GameReplayPage() {
   const [boardTheme, setBoardTheme] = useState(DEFAULT_BOARD_THEME)
   const [analysisArrows, setAnalysisArrows] = useState([])
   const [openingInfo, setOpeningInfo] = useState(null)
+  const [reviewData, setReviewData] = useState(null)
+  const [showReviewModal, setShowReviewModal] = useState(false)
+  const [showingBestMove, setShowingBestMove] = useState(false)
+  const [isReviewing, setIsReviewing] = useState(false)
   const [copiedShareLink, setCopiedShareLink] = useState(false)
   const [errorMessage, setErrorMessage] = useState('')
 
   const handleBestMovesChange = useCallback((arrows) => {
     setAnalysisArrows(arrows)
   }, [])
+
+  const runGameReview = useCallback(async () => {
+    if (isReviewing) {
+      return
+    }
+    setIsReviewing(true)
+    setErrorMessage('')
+    try {
+      const review = await aiApi.reviewGame(gameId)
+      setReviewData(review)
+      setShowReviewModal(true)
+    } catch (error) {
+      setErrorMessage(error.message)
+    } finally {
+      setIsReviewing(false)
+    }
+  }, [gameId, isReviewing])
 
   useEffect(() => {
     let active = true
@@ -60,6 +126,22 @@ export default function GameReplayPage() {
       active = false
     }
   }, [gameId])
+
+  useEffect(() => {
+    if (
+      record &&
+      searchParams.get('review') === '1' &&
+      !reviewData &&
+      !autoReviewTriggeredRef.current
+    ) {
+      autoReviewTriggeredRef.current = true
+      runGameReview()
+    }
+  }, [record, searchParams, reviewData, runGameReview])
+
+  useEffect(() => {
+    setShowingBestMove(false)
+  }, [plyIndex])
 
   useEffect(() => {
     if (!record) {
@@ -96,6 +178,14 @@ export default function GameReplayPage() {
     return () => window.clearInterval(intervalId)
   }, [isAutoPlaying, record])
 
+  const reviewedMoveByPly = useMemo(() => {
+    const map = {}
+    for (const reviewedMove of reviewData?.moves || []) {
+      map[reviewedMove.ply] = reviewedMove
+    }
+    return map
+  }, [reviewData])
+
   if (!record) {
     return (
       <div className="card">
@@ -112,9 +202,83 @@ export default function GameReplayPage() {
   }
 
   const totalPlies = record.moves.length
+  const viewerColor =
+    user && Number(user.id) === Number(record.white_player?.id)
+      ? PLAYER_COLOR.WHITE
+      : user && Number(user.id) === Number(record.black_player?.id)
+        ? PLAYER_COLOR.BLACK
+        : null
   const currentMove = plyIndex > 0 ? record.moves[plyIndex - 1] : null
-  const displayFen = currentMove ? currentMove.fen_after : STARTING_FEN
-  const lastMoveUci = currentMove ? currentMove.uci : ''
+  const previousMove = plyIndex > 1 ? record.moves[plyIndex - 2] : null
+  const currentReview = plyIndex > 0 ? reviewedMoveByPly[plyIndex] : null
+  const isOpponentReviewMove = Boolean(
+    currentReview && viewerColor && currentReview.color !== viewerColor
+  )
+  const hasBetterAlternative = Boolean(
+    currentReview &&
+      !isOpponentReviewMove &&
+      currentReview.best_move_uci &&
+      currentReview.best_move_uci !== currentReview.uci &&
+      currentReview.classification !== MOVE_CLASSIFICATION.BOOK
+  )
+  const isShowingBestPosition = Boolean(showingBestMove && hasBetterAlternative)
+  const fenBeforeCurrentMove = previousMove ? previousMove.fen_after : STARTING_FEN
+  const displayFen = isShowingBestPosition
+    ? fenBeforeCurrentMove
+    : currentMove
+      ? currentMove.fen_after
+      : STARTING_FEN
+  const displayTurnColor =
+    displayFen.split(' ')[1] === 'b' ? PLAYER_COLOR.BLACK : PLAYER_COLOR.WHITE
+  const isAnalysisPaused = Boolean(viewerColor && displayTurnColor !== viewerColor)
+  const lastMoveUci = isShowingBestPosition
+    ? previousMove
+      ? previousMove.uci
+      : ''
+    : currentMove
+      ? currentMove.uci
+      : ''
+
+  const reviewMarkers = (() => {
+    if (isShowingBestPosition) {
+      return []
+    }
+    if (plyIndex === totalPlies && record.status === 'COMPLETED') {
+      return buildCoachMoveMarkers(
+        currentReview
+          ? { classification: currentReview.classification, move_uci: currentReview.uci }
+          : null,
+        {
+          status: record.status,
+          result: record.result,
+          termination: record.termination,
+          current_fen: displayFen,
+          last_move_uci: lastMoveUci,
+        }
+      )
+    }
+    if (currentReview) {
+      return [
+        {
+          fromSquare: currentReview.uci.slice(0, 2),
+          toSquare: currentReview.uci.slice(2, 4),
+          classification: currentReview.classification,
+        },
+      ]
+    }
+    return []
+  })()
+
+  const reviewArrows = (() => {
+    if (analysisArrows.length > 0) {
+      return analysisArrows
+    }
+    if (isShowingBestPosition) {
+      const arrow = buildMoveArrow(currentReview.best_move_uci, BEST_MOVE_ARROW_COLOR)
+      return arrow ? [arrow] : []
+    }
+    return []
+  })()
 
   const handleCopyShareLink = async () => {
     try {
@@ -147,16 +311,26 @@ export default function GameReplayPage() {
           <span className="badge">Black</span>
         </div>
 
-        <ChessBoard
-          fen={displayFen}
-          legalMoves={[]}
-          lastMoveUci={lastMoveUci}
-          flipped={flipped}
-          interactive={false}
-          boardTheme={boardTheme}
-          arrows={analysisArrows}
-          onMoveAttempt={() => {}}
-        />
+        <div className="board-with-eval">
+          <EvalBar
+            evaluation={currentReview?.evaluation || DEFAULT_EVAL_TEXT}
+            centipawns={currentReview?.centipawns || 0}
+            flipped={flipped}
+          />
+          <div style={{ flex: 1 }}>
+            <ChessBoard
+              fen={displayFen}
+              legalMoves={[]}
+              lastMoveUci={lastMoveUci}
+              flipped={flipped}
+              interactive={false}
+              boardTheme={boardTheme}
+              arrows={reviewArrows}
+              moveMarkers={reviewMarkers}
+              onMoveAttempt={() => {}}
+            />
+          </div>
+        </div>
 
         <div className="player-bar">
           <strong>
@@ -170,7 +344,7 @@ export default function GameReplayPage() {
       <div className="side-column">
         <div className="card">
           <div className="section-header" style={{ marginBottom: '0.5rem' }}>
-            <h3 style={{ margin: 0 }}>Game Replay</h3>
+            <h3 style={{ margin: 0 }}>Game Review</h3>
             <span className={`badge ${record.is_rated ? 'badge-active' : ''}`}>
               {record.is_rated ? 'RATED' : 'CASUAL'}
             </span>
@@ -186,6 +360,94 @@ export default function GameReplayPage() {
           </p>
 
           {errorMessage && <div className="alert-error">{errorMessage}</div>}
+
+          <div className="row-actions" style={{ marginBottom: '0.75rem' }}>
+            <button
+              type="button"
+              className="btn"
+              style={{ flex: 1 }}
+              disabled={isReviewing}
+              onClick={runGameReview}
+            >
+              {isReviewing
+                ? 'Analyzing Game with Stockfish...'
+                : reviewData
+                  ? '★ Re-run Game Review'
+                  : '★ Run Game Review'}
+            </button>
+            {reviewData && (
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setShowReviewModal(true)}
+              >
+                Summary
+              </button>
+            )}
+          </div>
+
+          {currentReview && (
+            <div className="ai-speech-row" style={{ marginBottom: '0.75rem' }}>
+              <img src="/knight-logo.jpg" alt="AI Review" className="ai-avatar" />
+              <div className="coach-bubbles">
+                <div className="ai-speech-bubble">
+                  <div className="review-bubble-header">
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
+                      <span className="gameover-mini-badge-wrap">
+                        <MoveMarkerBadge classification={currentReview.classification} />
+                      </span>
+                      <strong>
+                        {formatBubbleHeadline(
+                          currentReview.notation,
+                          currentReview.classification
+                        )}
+                      </strong>
+                    </span>
+                    <span className="review-eval-pill">{currentReview.evaluation}</span>
+                  </div>
+                  <div style={{ marginTop: '0.3rem' }}>
+                    {formatReviewComment(currentReview.move_comment, isOpponentReviewMove)}
+                  </div>
+                </div>
+                {hasBetterAlternative && (
+                  <div className="ai-speech-bubble coach-tip-bubble">
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '0.5rem',
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      <span>
+                        {isShowingBestPosition ? (
+                          <>
+                            Best move: <strong>{currentReview.best_move_san}</strong> (
+                            {currentReview.best_move_uci}) · Eval{' '}
+                            {currentReview.best_move_evaluation}
+                          </>
+                        ) : (
+                          <span>
+                            A stronger move was available for this position.
+                          </span>
+                        )}
+                      </span>
+                      <button
+                        type="button"
+                        className={`btn notification-small-btn ${
+                          isShowingBestPosition ? 'btn-secondary' : ''
+                        }`}
+                        onClick={() => setShowingBestMove((visible) => !visible)}
+                      >
+                        {isShowingBestPosition ? 'Show Played Move' : 'Best Move'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
 
           <div className="row-actions" style={{ marginBottom: '0.75rem' }}>
             <button
@@ -270,6 +532,7 @@ export default function GameReplayPage() {
 
           <AIAnalysisPanel
             fen={displayFen}
+            paused={isAnalysisPaused}
             onBestMovesChange={handleBestMovesChange}
           />
 
@@ -285,46 +548,79 @@ export default function GameReplayPage() {
                 </tr>
               </thead>
               <tbody>
-                {movePairs.map((pair) => (
-                  <tr key={pair.moveNumber}>
-                    <td className="muted">{pair.moveNumber}.</td>
-                    <td>
-                      <button
-                        type="button"
-                        className={`replay-move-btn ${
-                          plyIndex === pair.whitePly ? 'replay-move-active' : ''
-                        }`}
-                        onClick={() => {
-                          setIsAutoPlaying(false)
-                          setPlyIndex(pair.whitePly)
-                        }}
-                      >
-                        {pair.whiteMove.notation}
-                      </button>
-                    </td>
-                    <td>
-                      {pair.blackMove && (
+                {movePairs.map((pair) => {
+                  const whiteReview = reviewedMoveByPly[pair.whitePly]
+                  const blackReview = pair.blackPly ? reviewedMoveByPly[pair.blackPly] : null
+                  return (
+                    <tr key={pair.moveNumber}>
+                      <td className="muted">{pair.moveNumber}.</td>
+                      <td>
                         <button
                           type="button"
                           className={`replay-move-btn ${
-                            plyIndex === pair.blackPly ? 'replay-move-active' : ''
+                            plyIndex === pair.whitePly ? 'replay-move-active' : ''
                           }`}
                           onClick={() => {
                             setIsAutoPlaying(false)
-                            setPlyIndex(pair.blackPly)
+                            setPlyIndex(pair.whitePly)
                           }}
                         >
-                          {pair.blackMove.notation}
+                          {pair.whiteMove.notation}
+                          {whiteReview && (
+                            <span
+                              className="review-count-dot"
+                              title={MOVE_MARKER_STYLES[whiteReview.classification]?.label}
+                              style={{
+                                marginLeft: '0.35rem',
+                                backgroundColor:
+                                  MOVE_MARKER_STYLES[whiteReview.classification]?.badgeBg,
+                              }}
+                            />
+                          )}
                         </button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
+                      </td>
+                      <td>
+                        {pair.blackMove && (
+                          <button
+                            type="button"
+                            className={`replay-move-btn ${
+                              plyIndex === pair.blackPly ? 'replay-move-active' : ''
+                            }`}
+                            onClick={() => {
+                              setIsAutoPlaying(false)
+                              setPlyIndex(pair.blackPly)
+                            }}
+                          >
+                            {pair.blackMove.notation}
+                            {blackReview && (
+                              <span
+                                className="review-count-dot"
+                                title={MOVE_MARKER_STYLES[blackReview.classification]?.label}
+                                style={{
+                                  marginLeft: '0.35rem',
+                                  backgroundColor:
+                                    MOVE_MARKER_STYLES[blackReview.classification]?.badgeBg,
+                                }}
+                              />
+                            )}
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           </div>
         </div>
       </div>
+
+      <GameReviewSummaryModal
+        open={Boolean(reviewData && showReviewModal)}
+        record={record}
+        reviewData={reviewData}
+        onClose={() => setShowReviewModal(false)}
+      />
     </div>
   )
 }

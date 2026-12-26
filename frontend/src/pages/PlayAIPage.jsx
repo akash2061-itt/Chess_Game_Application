@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { defaultPieces } from 'react-chessboard'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import {
   AI_COACH_PLAYER_REVEAL_MS,
   AI_DEFAULT_DIFFICULTY,
@@ -21,6 +21,7 @@ import AIAnalysisPanel from '../components/AIAnalysisPanel'
 import BoardThemeSelect from '../components/BoardThemeSelect'
 import ChessBoard from '../components/ChessBoard'
 import EvalBar from '../components/EvalBar'
+import GameOverModal from '../components/GameOverModal'
 import MoveListPanel from '../components/MoveListPanel'
 import OpeningBookPanel from '../components/OpeningBookPanel'
 import PromotionModal from '../components/PromotionModal'
@@ -38,6 +39,8 @@ import { aiApi } from '../services/aiApi'
 import { gamesApi } from '../services/gamesApi'
 
 const CLASSIFICATION_BADGE_MAP = {
+  [MOVE_CLASSIFICATION.BRILLIANT]: 'badge-brilliant',
+  [MOVE_CLASSIFICATION.GREAT]: 'badge-great',
   [MOVE_CLASSIFICATION.BOOK]: 'badge-book',
   [MOVE_CLASSIFICATION.BEST]: 'badge-active',
   [MOVE_CLASSIFICATION.GOOD]: 'badge-active',
@@ -77,6 +80,7 @@ function resolveRevealWaitMs(isCoachMode, hasPreview, hasAiReply, elapsedMs) {
 }
 
 export default function PlayAIPage() {
+  const navigate = useNavigate()
   const { user } = useAuth()
   const [difficulties, setDifficulties] = useState([])
   const [selectedDifficulty, setSelectedDifficulty] = useState(AI_DEFAULT_DIFFICULTY)
@@ -86,6 +90,8 @@ export default function PlayAIPage() {
   const [gameState, setGameState] = useState(null)
   const [coachFeedback, setCoachFeedback] = useState(null)
   const [coachMarkers, setCoachMarkers] = useState([])
+  const [coachClassificationCounts, setCoachClassificationCounts] = useState({})
+  const [summaryDismissed, setSummaryDismissed] = useState(false)
   const [boardTheme, setBoardTheme] = useState(DEFAULT_BOARD_THEME)
   const [analysisArrows, setAnalysisArrows] = useState([])
   const [pendingPromotion, setPendingPromotion] = useState(null)
@@ -119,6 +125,8 @@ export default function PlayAIPage() {
     setPendingPromotion(null)
     setAnalysisArrows([])
     setCoachMarkers([])
+    setCoachClassificationCounts({})
+    setSummaryDismissed(false)
     setIsThinking(true)
     const resolvedColor = resolvePlayColor(selectedColorOption)
     try {
@@ -228,6 +236,13 @@ export default function PlayAIPage() {
       if (responseState.coach_feedback) {
         setCoachFeedback(responseState.coach_feedback)
         setCoachMarkers(buildCoachMoveMarkers(responseState.coach_feedback, nextGameState))
+        const turnClassification = responseState.coach_feedback.classification
+        if (turnClassification && turnClassification !== MOVE_CLASSIFICATION.INFO) {
+          setCoachClassificationCounts((previous) => ({
+            ...previous,
+            [turnClassification]: (previous[turnClassification] || 0) + 1,
+          }))
+        }
       } else {
         setCoachMarkers(buildCoachMoveMarkers(null, nextGameState))
       }
@@ -552,9 +567,18 @@ export default function PlayAIPage() {
           {errorMessage && <div className="alert-error">{errorMessage}</div>}
 
           {gameState.status === GAME_STATUS.COMPLETED && (
-            <div className="alert-success">
-              <strong>Game Over:</strong>{' '}
-              {formatOutcomeLabel(gameState.result, gameState.termination)}
+            <div className="alert-success" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
+              <span>
+                <strong>Game Over:</strong>{' '}
+                {formatOutcomeLabel(gameState.result, gameState.termination)}
+              </span>
+              <button
+                type="button"
+                className="btn btn-secondary notification-small-btn"
+                onClick={() => setSummaryDismissed(false)}
+              >
+                Summary
+              </button>
             </div>
           )}
 
@@ -584,6 +608,8 @@ export default function PlayAIPage() {
                 setGameState(null)
                 setCoachFeedback(null)
                 setCoachMarkers([])
+                setCoachClassificationCounts({})
+                setSummaryDismissed(false)
               }}
             >
               Change Mode
@@ -638,6 +664,46 @@ export default function PlayAIPage() {
           <MoveListPanel moves={gameState.moves} />
         </div>
       </div>
+
+      <GameOverModal
+        open={gameState.status === GAME_STATUS.COMPLETED && !summaryDismissed}
+        result={gameState.result}
+        termination={gameState.termination}
+        whiteLabel={
+          gameState.player_color === PLAYER_COLOR.WHITE
+            ? user?.username || 'Guest'
+            : gameState.ai_opponent_name || (isCoachGame ? 'AI Coach' : 'Computer AI')
+        }
+        blackLabel={
+          gameState.player_color === PLAYER_COLOR.BLACK
+            ? user?.username || 'Guest'
+            : gameState.ai_opponent_name || (isCoachGame ? 'AI Coach' : 'Computer AI')
+        }
+        playerColor={gameState.player_color}
+        moveCount={(gameState.moves || []).length}
+        timeControlLabel={isCoachGame ? 'AI Coach' : 'vs AI'}
+        classificationCounts={isCoachGame ? coachClassificationCounts : null}
+        summaryComment={isCoachGame ? coachFeedback?.move_comment || '' : ''}
+        primaryActionLabel={gameState.saved ? 'Game Review' : 'Review Board'}
+        onPrimaryAction={() => {
+          if (gameState.saved) {
+            navigate(`${gameReplayPath(gameState.game_id)}?review=1`)
+            return
+          }
+          setSummaryDismissed(true)
+        }}
+        newGameLabel="New Game"
+        onNewGame={() => {
+          setGameState(null)
+          setCoachFeedback(null)
+          setCoachMarkers([])
+          setCoachClassificationCounts({})
+          setSummaryDismissed(false)
+        }}
+        rematchLabel="Rematch"
+        onRematch={handleStartGame}
+        onClose={() => setSummaryDismissed(true)}
+      />
 
       {pendingPromotion && (
         <PromotionModal

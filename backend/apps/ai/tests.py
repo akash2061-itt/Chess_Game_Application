@@ -265,3 +265,30 @@ class AIGameAPITests(APITestCase):
             suggested_next_move_uci="g1f3",
         )
         self.assertIn("g1", knight_tip.lower())
+
+    def test_game_review_returns_accuracy_best_moves_and_comments(self):
+        self.client.force_authenticate(user=self.player)
+        create_response = self.client.post(
+            reverse("ai-games-create"),
+            {"difficulty": AI_DIFFICULTY_BEGINNER, "player_color": "WHITE"},
+            format="json",
+        )
+        game_id = create_response.data["game_id"]
+        self.client.post(
+            reverse("ai-games-move", kwargs={"game_id": game_id}),
+            {"uci": "e2e4"},
+            format="json",
+        )
+        self.client.post(reverse("ai-games-resign", kwargs={"game_id": game_id}))
+
+        review_response = self.client.post(reverse("games-review", kwargs={"game_id": game_id}))
+        self.assertEqual(review_response.status_code, status.HTTP_200_OK)
+        self.assertIn("summary", review_response.data)
+        self.assertIn("accuracy", review_response.data["summary"]["white"])
+        self.assertIn("accuracy", review_response.data["summary"]["black"])
+        self.assertTrue(len(review_response.data["moves"]) >= 2)
+        first_move = review_response.data["moves"][0]
+        self.assertIn("classification", first_move)
+        self.assertIn("best_move_san", first_move)
+        self.assertIn("best_move_uci", first_move)
+        self.assertIn("move_comment", first_move)

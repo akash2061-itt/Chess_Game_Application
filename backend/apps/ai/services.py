@@ -493,6 +493,15 @@ class AIGameService:
     def analyze_position(self, *, fen: str) -> dict:
         return analyze_with_fallback(self.engine_client, fen)
 
+    def review_game(self, *, game_id, requesting_user=None) -> dict:
+        game = self.game_service.get_game_record(game_id, requesting_user=requesting_user)
+        record_payload = self.game_service.build_game_record_payload(game)
+        review_payload = self.coach_service.evaluate_game_moves(record_payload["moves"])
+        return {
+            "game_id": str(game.id),
+            **review_payload,
+        }
+
     def resign_ai_game(self, *, game_id, user, current_time: datetime | None = None) -> dict:
         game, ai_metadata = self._get_ai_game_for_user(game_id, user)
         updated_game = self.game_service.resign_game(

@@ -26,4 +26,9 @@ export const aiApi = {
     }),
   resignGame: (gameId) =>
     apiRequest(API_ENDPOINTS.AI.RESIGN(gameId), { method: 'POST' }),
+  reviewGame: (gameId) =>
+    apiRequest(API_ENDPOINTS.GAMES.REVIEW(gameId), {
+      method: 'POST',
+      auth: Boolean(getStoredToken()),
+    }),
 }
