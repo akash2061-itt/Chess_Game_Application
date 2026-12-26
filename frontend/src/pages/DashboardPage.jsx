@@ -41,6 +41,28 @@ export default function DashboardPage() {
         </div>
 
         <div className="card">
+          <h3>Play vs Computer</h3>
+          <p className="muted">
+            {isGuest
+              ? 'Play Beginner or Intermediate AI (not saved or rated).'
+              : 'Challenge Stockfish or Built-in AI across Beginner to Master levels.'}
+          </p>
+          <Link to={ROUTES.AI} className="btn btn-secondary">
+            Play vs AI
+          </Link>
+        </div>
+
+        <div className="card">
+          <h3>Daily Chess Puzzle</h3>
+          <p className="muted">
+            Sharpen your tactics with today&apos;s puzzle, hints, and server-verified solutions.
+          </p>
+          <Link to={ROUTES.PUZZLES} className="btn btn-secondary">
+            Solve Daily Puzzle
+          </Link>
+        </div>
+
+        <div className="card">
           <h3>Local Two-Player</h3>
           <p className="muted">
             Play pass-and-play chess on one device with legal move validation and optional clocks (unrated, not saved).

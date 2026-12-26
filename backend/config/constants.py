@@ -20,6 +20,93 @@ MATCHMAKING_MAX_RANGE = 400
 MATCHMAKING_AI_FALLBACK_SECONDS = 90
 QUEUE_STATUS_IDLE = "IDLE"
 
+AI_DIFFICULTY_BEGINNER = "BEGINNER"
+AI_DIFFICULTY_INTERMEDIATE = "INTERMEDIATE"
+AI_DIFFICULTY_ADVANCED = "ADVANCED"
+AI_DIFFICULTY_MASTER = "MASTER"
+AI_GUEST_ALLOWED_DIFFICULTIES = (AI_DIFFICULTY_BEGINNER, AI_DIFFICULTY_INTERMEDIATE)
+AI_DIFFICULTY_SETTINGS = (
+    {
+        "key": AI_DIFFICULTY_BEGINNER,
+        "label": "800 Elo",
+        "elo_rating": 800,
+        "guest_allowed": True,
+        "skill_level": 1,
+        "depth": 4,
+        "time_limit_seconds": 0.1,
+    },
+    {
+        "key": AI_DIFFICULTY_INTERMEDIATE,
+        "label": "1400 Elo",
+        "elo_rating": 1400,
+        "guest_allowed": True,
+        "skill_level": 7,
+        "depth": 8,
+        "time_limit_seconds": 0.25,
+    },
+    {
+        "key": AI_DIFFICULTY_ADVANCED,
+        "label": "2000 Elo",
+        "elo_rating": 2000,
+        "guest_allowed": False,
+        "skill_level": 14,
+        "depth": 12,
+        "time_limit_seconds": 0.4,
+    },
+    {
+        "key": AI_DIFFICULTY_MASTER,
+        "label": "2600 Elo",
+        "elo_rating": 2600,
+        "guest_allowed": False,
+        "skill_level": 20,
+        "depth": 16,
+        "time_limit_seconds": 0.6,
+    },
+)
+AI_GUEST_GAME_ID = "guest"
+AI_ENGINE_STOCKFISH = "STOCKFISH"
+AI_ENGINE_MOCK = "MOCK"
+AI_OPPONENT_DISPLAY_NAME = "Computer AI"
+AI_ANALYSIS_TOP_MOVES = 3
+AI_ANALYSIS_TIME_LIMIT_SECONDS = 0.35
+AI_ANALYSIS_DEPTH = 12
+AI_COACH_DISPLAY_NAME = "AI Coach"
+AI_DEFAULT_ELO_RATING = 1400
+AI_COACH_ANALYSIS_MULTIPV = 1
+AI_COACH_BEST_MAX_CP_LOSS = 15
+AI_COACH_GOOD_MAX_CP_LOSS = 50
+AI_COACH_INACCURACY_MAX_CP_LOSS = 120
+AI_COACH_MISTAKE_MAX_CP_LOSS = 250
+
+AI_MOVE_INFO = "INFO"
+AI_MOVE_BOOK = "BOOK"
+AI_MOVE_BEST = "BEST"
+AI_MOVE_GOOD = "GOOD"
+AI_MOVE_INACCURACY = "INACCURACY"
+AI_MOVE_MISTAKE = "MISTAKE"
+AI_MOVE_BLUNDER = "BLUNDER"
+
+ENGINE_MATE_CENTIPAWNS = 10000
+CENTIPAWNS_PER_PAWN = 100
+MOCK_TWO_PLY_REPLY_LIMIT = 20
+EVAL_ZERO = "0.00"
+EVAL_MATE = "Mate"
+RESULT_WHITE_WIN_TEXT = "1-0"
+RESULT_BLACK_WIN_TEXT = "0-1"
+
+UCI_MIN_LENGTH = 4
+UCI_MAX_LENGTH = 5
+SQUARE_NAME_LENGTH = 2
+PROMOTION_CHAR_LENGTH = 1
+MAX_FEN_LENGTH = 128
+PGN_DATE_FORMAT = "%Y.%m.%d"
+
+PUZZLE_HISTORY_LIMIT = 20
+PUZZLE_INVALID_FORMAT_MESSAGE = "Invalid move format. Use UCI notation such as e1e8."
+PUZZLE_ILLEGAL_MOVE_MESSAGE = "That move is not legal in this puzzle position."
+PUZZLE_CORRECT_MESSAGE = "Correct! Well played."
+PUZZLE_RETRY_MESSAGE = "Not the best move — try again!"
+
 LEADERBOARD_PERIOD_GLOBAL = "global"
 LEADERBOARD_PERIOD_WEEKLY = "weekly"
 LEADERBOARD_PERIOD_MONTHLY = "monthly"
@@ -128,6 +215,17 @@ API_ROUTES = {
     "GAMES_DRAW": "games/<uuid:game_id>/draw",
     "GAMES_TIMEOUT": "games/<uuid:game_id>/timeout",
     "MATCHMAKING_QUEUE": "matchmaking/queue",
+    "AI_DIFFICULTIES": "ai/difficulties",
+    "AI_ANALYZE": "ai/analyze",
+    "AI_GAMES_CREATE": "ai/games",
+    "AI_GAMES_GUEST_MOVE": "ai/games/guest/move",
+    "AI_GAMES_DETAIL": "ai/games/<uuid:game_id>",
+    "AI_GAMES_MOVE": "ai/games/<uuid:game_id>/move",
+    "AI_GAMES_RESIGN": "ai/games/<uuid:game_id>/resign",
+    "PUZZLES_DAILY": "puzzles/daily",
+    "PUZZLES_ATTEMPT": "puzzles/<int:puzzle_id>/attempts",
+    "PUZZLES_HISTORY": "puzzles/history",
+    "LEARNING_OPENINGS": "learning/openings",
 }
 
 URL_NAMES = {
@@ -159,4 +257,15 @@ URL_NAMES = {
     "GAMES_DRAW": "games-draw",
     "GAMES_TIMEOUT": "games-timeout",
     "MATCHMAKING_QUEUE": "matchmaking-queue",
+    "AI_DIFFICULTIES": "ai-difficulties",
+    "AI_ANALYZE": "ai-analyze",
+    "AI_GAMES_CREATE": "ai-games-create",
+    "AI_GAMES_GUEST_MOVE": "ai-games-guest-move",
+    "AI_GAMES_DETAIL": "ai-games-detail",
+    "AI_GAMES_MOVE": "ai-games-move",
+    "AI_GAMES_RESIGN": "ai-games-resign",
+    "PUZZLES_DAILY": "puzzles-daily",
+    "PUZZLES_ATTEMPT": "puzzles-attempt",
+    "PUZZLES_HISTORY": "puzzles-history",
+    "LEARNING_OPENINGS": "learning-openings",
 }

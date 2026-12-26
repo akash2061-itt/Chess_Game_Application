@@ -23,6 +23,21 @@ export const API_ENDPOINTS = {
     LEADERBOARD: '/leaderboard',
     PLAYER_RATING: (playerId) => `/players/${playerId}/rating`,
   },
+  AI: {
+    DIFFICULTIES: '/ai/difficulties',
+    ANALYZE: '/ai/analyze',
+    CREATE_GAME: '/ai/games',
+    GUEST_MOVE: '/ai/games/guest/move',
+    DETAIL: (gameId) => `/ai/games/${gameId}`,
+    MOVE: (gameId) => `/ai/games/${gameId}/move`,
+    RESIGN: (gameId) => `/ai/games/${gameId}/resign`,
+  },
+  PUZZLES: {
+    DAILY: '/puzzles/daily',
+    ATTEMPT: (puzzleId) => `/puzzles/${puzzleId}/attempts`,
+    HISTORY: '/puzzles/history',
+    OPENINGS: '/learning/openings',
+  },
   GAMES: {
     CREATE: '/games',
     JOIN: '/games/join',

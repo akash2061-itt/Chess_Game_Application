@@ -43,6 +43,8 @@ INSTALLED_APPS = [
     "apps.games",
     "apps.ratings",
     "apps.matchmaking",
+    "apps.ai",
+    "apps.learning",
 ]
 
 MIDDLEWARE = [
