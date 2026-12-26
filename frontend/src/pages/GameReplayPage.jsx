@@ -1,9 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { AUTOPLAY_INTERVAL_MS, CLIPBOARD_FEEDBACK_MS } from '../app/constants'
 import { ROUTES } from '../app/routes'
+import AIAnalysisPanel from '../components/AIAnalysisPanel'
+import BoardThemeSelect from '../components/BoardThemeSelect'
 import ChessBoard from '../components/ChessBoard'
-import { BOARD_THEMES, DEFAULT_BOARD_THEME } from '../features/chess/boardThemes'
+import OpeningBookPanel from '../components/OpeningBookPanel'
+import { DEFAULT_BOARD_THEME } from '../features/chess/boardThemes'
 import { STARTING_FEN } from '../features/chess/fenUtils'
 import {
   formatOutcomeLabel,
@@ -12,6 +15,7 @@ import {
   groupMovesIntoPairs,
 } from '../features/chess/gameFormatters'
 import { gamesApi } from '../services/gamesApi'
+import { puzzlesApi } from '../services/puzzlesApi'
 
 function formatRatingChange(ratingChanges, playerId) {
   const entry = ratingChanges?.[String(playerId)]
@@ -28,8 +32,14 @@ export default function GameReplayPage() {
   const [isAutoPlaying, setIsAutoPlaying] = useState(false)
   const [flipped, setFlipped] = useState(false)
   const [boardTheme, setBoardTheme] = useState(DEFAULT_BOARD_THEME)
+  const [analysisArrows, setAnalysisArrows] = useState([])
+  const [openingInfo, setOpeningInfo] = useState(null)
   const [copiedShareLink, setCopiedShareLink] = useState(false)
   const [errorMessage, setErrorMessage] = useState('')
+
+  const handleBestMovesChange = useCallback((arrows) => {
+    setAnalysisArrows(arrows)
+  }, [])
 
   useEffect(() => {
     let active = true
@@ -50,6 +60,25 @@ export default function GameReplayPage() {
       active = false
     }
   }, [gameId])
+
+  useEffect(() => {
+    if (!record) {
+      return undefined
+    }
+    let cancelled = false
+    const uciSlice = record.moves.slice(0, plyIndex).map((move) => move.uci)
+    puzzlesApi
+      .fetchOpeningForMoves(uciSlice)
+      .then((result) => {
+        if (!cancelled) {
+          setOpeningInfo(result.current || result)
+        }
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [record, plyIndex])
 
   useEffect(() => {
     if (!isAutoPlaying || !record) {
@@ -125,6 +154,7 @@ export default function GameReplayPage() {
           flipped={flipped}
           interactive={false}
           boardTheme={boardTheme}
+          arrows={analysisArrows}
           onMoveAttempt={() => {}}
         />
 
@@ -232,20 +262,18 @@ export default function GameReplayPage() {
             </button>
           </div>
 
-          <div className="form-group" style={{ marginBottom: '0.75rem' }}>
-            <label htmlFor="replay-board-theme">Board Theme</label>
-            <select
-              id="replay-board-theme"
-              value={boardTheme}
-              onChange={(event) => setBoardTheme(event.target.value)}
-            >
-              {Object.entries(BOARD_THEMES).map(([themeKey, themeConfig]) => (
-                <option key={themeKey} value={themeKey}>
-                  {themeConfig.label}
-                </option>
-              ))}
-            </select>
-          </div>
+          <BoardThemeSelect
+            id="replay-board-theme"
+            value={boardTheme}
+            onChange={setBoardTheme}
+          />
+
+          <AIAnalysisPanel
+            fen={displayFen}
+            onBestMovesChange={handleBestMovesChange}
+          />
+
+          <OpeningBookPanel opening={openingInfo || record.opening} />
 
           <div className="move-list-scroll">
             <table className="table move-table">
