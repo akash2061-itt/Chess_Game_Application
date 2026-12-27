@@ -4,6 +4,7 @@ export const ROUTES = {
   PLAY: '/play',
   AI: '/ai',
   PUZZLES: '/puzzles',
+  OPENINGS: '/openings',
   GAME: '/games/:gameId',
   GAME_REPLAY: '/games/:gameId/replay',
   LOCAL: '/local',
@@ -48,6 +49,7 @@ export function buildNavigationLinks(user, isGuest) {
 
   links.push({ path: ROUTES.AI, label: 'vs AI' })
   links.push({ path: ROUTES.PUZZLES, label: 'Puzzles' })
+  links.push({ path: ROUTES.OPENINGS, label: 'Learn' })
   links.push({ path: ROUTES.TOURNAMENTS, label: 'Tournaments' })
   links.push({ path: ROUTES.LEADERBOARD, label: 'Leaderboard' })
 

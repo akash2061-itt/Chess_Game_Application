@@ -43,7 +43,13 @@ export const API_ENDPOINTS = {
     HISTORY: '/puzzles/history',
     RUSH: '/puzzles/rush',
     RUSH_RUNS: '/puzzles/rush/runs',
+    BATTLE_QUEUE: '/puzzles/battle/queue',
+    BATTLE_DETAIL: (battleId) => `/puzzles/battle/${battleId}`,
+    BATTLE_MOVE: (battleId) => `/puzzles/battle/${battleId}/move`,
+    BATTLE_RESIGN: (battleId) => `/puzzles/battle/${battleId}/resign`,
     OPENINGS: '/learning/openings',
+    OPENING_DETAIL: (openingId) => `/learning/openings/${openingId}`,
+    OPENINGS_SYNC: '/learning/openings/sync',
   },
   GAMES: {
     CREATE: '/games',

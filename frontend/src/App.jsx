@@ -3,6 +3,7 @@ import { ROUTES } from './app/routes'
 import AppLayout from './components/AppLayout'
 import ProtectedRoute from './components/ProtectedRoute'
 import { AuthProvider, useAuth } from './context/AuthContext'
+import { ThemeProvider } from './context/ThemeContext'
 import AuthPage from './pages/AuthPage'
 import DailyPuzzlePage from './pages/DailyPuzzlePage'
 import DashboardPage from './pages/DashboardPage'
@@ -13,6 +14,7 @@ import LeaderboardPage from './pages/LeaderboardPage'
 import LocalGamePage from './pages/LocalGamePage'
 import MatchHistoryPage from './pages/MatchHistoryPage'
 import ModerationPage from './pages/ModerationPage'
+import OpeningsArchivePage from './pages/OpeningsArchivePage'
 import PlayAIPage from './pages/PlayAIPage'
 import PlayLobbyPage from './pages/PlayLobbyPage'
 import PlayerProfilePage from './pages/PlayerProfilePage'
@@ -45,6 +47,7 @@ function ApplicationRoutes() {
         <Route path={ROUTES.AUTH} element={<AuthPage />} />
         <Route path={ROUTES.AI} element={<PlayAIPage />} />
         <Route path={ROUTES.PUZZLES} element={<DailyPuzzlePage />} />
+        <Route path={ROUTES.OPENINGS} element={<OpeningsArchivePage />} />
         <Route path={ROUTES.LOCAL} element={<LocalGamePage />} />
         <Route path={ROUTES.LEADERBOARD} element={<LeaderboardPage />} />
         <Route path={ROUTES.TOURNAMENTS} element={<TournamentsPage />} />
@@ -67,9 +70,11 @@ function ApplicationRoutes() {
 export default function App() {
   return (
     <BrowserRouter>
-      <AuthProvider>
-        <ApplicationRoutes />
-      </AuthProvider>
+      <ThemeProvider>
+        <AuthProvider>
+          <ApplicationRoutes />
+        </AuthProvider>
+      </ThemeProvider>
     </BrowserRouter>
   )
 }

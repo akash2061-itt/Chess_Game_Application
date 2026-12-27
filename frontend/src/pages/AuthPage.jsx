@@ -1,13 +1,16 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { ROUTES } from '../app/routes'
+import ChessBoard from '../components/ChessBoard'
 import { useAuth } from '../context/AuthContext'
+import { useTheme } from '../context/ThemeContext'
 import { authApi } from '../services/api'
 
 const AUTH_MODE_LOGIN = 'login'
 const AUTH_MODE_REGISTER = 'register'
 const AUTH_MODE_FORGOT = 'forgot'
 const AUTH_MODE_RESET = 'reset'
+const SHOWCASE_FEN = 'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4'
 
 export default function AuthPage() {
   const [searchParams, setSearchParams] = useSearchParams()
@@ -27,6 +30,7 @@ export default function AuthPage() {
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   const { login, register, continueAsGuest } = useAuth()
+  const { boardTheme } = useTheme()
   const navigate = useNavigate()
 
   useEffect(() => {
@@ -95,7 +99,7 @@ export default function AuthPage() {
   }
 
   const headingText = isRegisterMode
-    ? 'Create your chess account'
+    ? 'Create your account'
     : isForgotMode
       ? 'Reset your password'
       : isResetMode
@@ -105,7 +109,7 @@ export default function AuthPage() {
   const subtitleText = isRegisterMode
     ? 'New accounts start at 1200 provisional Elo.'
     : isForgotMode
-      ? 'Enter your account email and we will send you a password reset link.'
+      ? 'Enter your account email to receive a password reset link.'
       : isResetMode
         ? 'Enter a new password with at least 8 characters.'
         : 'Sign in to play rated games, join tournaments, and track your Elo.'
@@ -121,27 +125,53 @@ export default function AuthPage() {
           : 'Log In'
 
   return (
-    <div style={{ maxWidth: 440, margin: '2rem auto' }}>
-      <div className="card">
-        <div className="row-actions" style={{ marginBottom: '1rem' }}>
+    <div className="auth-stage">
+      <section className="auth-showcase">
+        <div className="auth-showcase-brand">
+          <img src="/knight-logo.jpg" alt="Chess Arena" className="auth-showcase-logo" />
+          <h1>Chess Arena</h1>
+        </div>
+        <p className="muted" style={{ margin: 0, fontSize: '1.08rem' }}>
+          Play real-time rated games, learn from engine coaching, solve daily tactics, and compete in live tournaments.
+        </p>
+        <div className="auth-board-wrap">
+          <ChessBoard
+            fen={SHOWCASE_FEN}
+            legalMoves={[]}
+            lastMoveUci="d1h5"
+            interactive={false}
+            boardTheme={boardTheme}
+            onMoveAttempt={() => {}}
+          />
+        </div>
+        <div className="auth-feature-row">
+          <span className="auth-feature-pill">♟ Rated Live Play</span>
+          <span className="auth-feature-pill">🧩 Daily Puzzles & Rush</span>
+          <span className="auth-feature-pill">🏆 Live Tournaments</span>
+          <span className="auth-feature-pill">🤖 Coach & Game Review</span>
+        </div>
+      </section>
+
+      <section className="auth-card">
+        <div className="auth-tabs">
           <button
             type="button"
-            className={`btn ${isLoginMode ? '' : 'btn-secondary'}`}
+            className={`auth-tab ${isLoginMode ? 'auth-tab-active' : ''}`}
             onClick={() => switchMode(AUTH_MODE_LOGIN)}
           >
             Log In
           </button>
           <button
             type="button"
-            className={`btn ${isRegisterMode ? '' : 'btn-secondary'}`}
+            className={`auth-tab ${isRegisterMode ? 'auth-tab-active' : ''}`}
             onClick={() => switchMode(AUTH_MODE_REGISTER)}
           >
             Sign Up
           </button>
         </div>
 
-        <h2>{headingText}</h2>
-        <p className="muted" style={{ marginTop: 0 }}>
+        <h2 style={{ margin: '0 0 0.25rem' }}>{headingText}</h2>
+        <p className="muted" style={{ marginTop: 0, fontSize: '0.92rem' }}>
           {subtitleText}
         </p>
 
@@ -216,17 +246,10 @@ export default function AuthPage() {
         </form>
 
         {isLoginMode && (
-          <div style={{ marginTop: '0.75rem', textAlign: 'right' }}>
+          <div style={{ marginTop: '0.8rem', textAlign: 'right' }}>
             <button
               type="button"
-              style={{
-                background: 'none',
-                border: 'none',
-                color: 'var(--accent)',
-                cursor: 'pointer',
-                padding: 0,
-                fontSize: '0.9rem',
-              }}
+              className="auth-link-btn"
               onClick={() => switchMode(AUTH_MODE_FORGOT)}
             >
               Forgot password?
@@ -235,17 +258,10 @@ export default function AuthPage() {
         )}
 
         {(isForgotMode || isResetMode) && (
-          <div style={{ marginTop: '0.75rem', textAlign: 'center' }}>
+          <div style={{ marginTop: '0.8rem', textAlign: 'center' }}>
             <button
               type="button"
-              style={{
-                background: 'none',
-                border: 'none',
-                color: 'var(--accent)',
-                cursor: 'pointer',
-                padding: 0,
-                fontSize: '0.9rem',
-              }}
+              className="auth-link-btn"
               onClick={() => switchMode(AUTH_MODE_LOGIN)}
             >
               Back to Log In
@@ -253,7 +269,7 @@ export default function AuthPage() {
           </div>
         )}
 
-        <hr style={{ borderColor: 'var(--border)', margin: '1.25rem 0' }} />
+        <div className="auth-divider">or</div>
 
         <button
           type="button"
@@ -263,10 +279,10 @@ export default function AuthPage() {
         >
           Continue as Guest
         </button>
-        <p className="muted" style={{ fontSize: '0.82rem', marginBottom: 0 }}>
-          Guests can play local two-player games, Beginner/Intermediate AI, and view public learning content (no rating or saved history).
+        <p className="muted" style={{ fontSize: '0.8rem', marginBottom: 0, textAlign: 'center' }}>
+          Play local 2P, Beginner/Intermediate AI, and daily puzzles without an account.
         </p>
-      </div>
+      </section>
     </div>
   )
 }

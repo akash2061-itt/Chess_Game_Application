@@ -52,11 +52,33 @@ export default function LeaderboardPage() {
 
   return (
     <div>
+      <div className="page-banner">
+        <div className="page-banner-title">
+          <span className="page-banner-icon" aria-hidden="true">📊</span>
+          <div>
+            <h2>Leaderboard</h2>
+            <p className="muted">Track top players across Overall, Rapid, Blitz, Bullet, and Classical ratings.</p>
+          </div>
+        </div>
+        <div className="row-actions" style={{ flexWrap: 'wrap' }}>
+          {LEADERBOARD_PERIODS.map((tab) => (
+            <button
+              key={tab.key}
+              type="button"
+              className={`btn ${period === tab.key ? '' : 'btn-secondary'}`}
+              onClick={() => setPeriod(tab.key)}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
       {errorMessage && <div className="alert-error">{errorMessage}</div>}
 
       {statistics && (
         <div className="card">
-          <h2 style={{ marginTop: 0 }}>My Statistics ({activeCategoryLabel})</h2>
+          <h3 style={{ marginTop: 0 }}>My Statistics ({activeCategoryLabel})</h3>
           <div className="stats-grid">
             <div className="stat-box">
               <div className="stat-value">{statistics.current_rating}</div>
@@ -87,14 +109,14 @@ export default function LeaderboardPage() {
 
       <div className="card">
         <div className="section-header" style={{ flexWrap: 'wrap', gap: '0.6rem' }}>
-          <h2 style={{ margin: 0 }}>Leaderboard ({activeCategoryLabel})</h2>
+          <h3 style={{ margin: 0 }}>Rankings ({activeCategoryLabel})</h3>
           <div className="row-actions" style={{ flexWrap: 'wrap' }}>
-            {LEADERBOARD_PERIODS.map((tab) => (
+            {CATEGORY_TABS.map((tab) => (
               <button
-                key={tab.key}
+                key={tab.key || 'ALL'}
                 type="button"
-                className={`btn ${period === tab.key ? '' : 'btn-secondary'}`}
-                onClick={() => setPeriod(tab.key)}
+                className={`btn notification-small-btn ${category === tab.key ? '' : 'btn-secondary'}`}
+                onClick={() => setCategory(tab.key)}
               >
                 {tab.label}
               </button>
@@ -102,51 +124,58 @@ export default function LeaderboardPage() {
           </div>
         </div>
 
-        <div className="row-actions" style={{ marginBottom: '0.85rem', flexWrap: 'wrap' }}>
-          {CATEGORY_TABS.map((tab) => (
-            <button
-              key={tab.key || 'ALL'}
-              type="button"
-              className={`btn notification-small-btn ${category === tab.key ? '' : 'btn-secondary'}`}
-              onClick={() => setCategory(tab.key)}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-
         {isLoading ? (
           <p className="muted">Loading rankings...</p>
         ) : entries.length === 0 ? (
           <p className="muted">No ranked games recorded for this period yet.</p>
         ) : (
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Rank</th>
-                <th>Player</th>
-                <th>{activeCategoryLabel} Rating</th>
-                <th>W / L / D</th>
-                <th>Rated Games</th>
-              </tr>
-            </thead>
-            <tbody>
-              {entries.map((entry) => (
-                <tr key={entry.player_id}>
-                  <td><strong>#{entry.rank}</strong></td>
-                  <td>
-                    {entry.username}{' '}
-                    {entry.country && <span className="muted">({entry.country})</span>}
-                  </td>
-                  <td><strong>{entry.rating}</strong></td>
-                  <td>
-                    {entry.wins} / {entry.losses} / {entry.draws}
-                  </td>
-                  <td>{entry.total_games}</td>
+          <div className="table-scroll">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Rank</th>
+                  <th>Player</th>
+                  <th>{activeCategoryLabel} Rating</th>
+                  <th>W / L / D</th>
+                  <th>Rated Games</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {entries.map((entry) => {
+                  const rankMedal =
+                    entry.rank === 1
+                      ? '🥇'
+                      : entry.rank === 2
+                        ? '🥈'
+                        : entry.rank === 3
+                          ? '🥉'
+                          : null
+                  return (
+                    <tr key={entry.player_id}>
+                      <td>
+                        {rankMedal ? (
+                          <span className="lb-rank-medal" title={`#${entry.rank}`}>
+                            {rankMedal}
+                          </span>
+                        ) : (
+                          <strong>#{entry.rank}</strong>
+                        )}
+                      </td>
+                      <td>
+                        <strong>{entry.username}</strong>{' '}
+                        {entry.country && <span className="muted">({entry.country})</span>}
+                      </td>
+                      <td><strong>{entry.rating}</strong></td>
+                      <td>
+                        {entry.wins} / {entry.losses} / {entry.draws}
+                      </td>
+                      <td>{entry.total_games}</td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
     </div>
