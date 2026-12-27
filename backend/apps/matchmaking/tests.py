@@ -38,24 +38,40 @@ class MatchmakingServiceAndAPITests(APITestCase):
             email="mm_1200@example.com",
             password=VALID_PASSWORD,
             rating=1200,
+            rating_bullet=1200,
+            rating_blitz=1200,
+            rating_rapid=1200,
+            rating_classical=1200,
         )
         self.player_1350 = User.objects.create_user(
             username="mm_1350",
             email="mm_1350@example.com",
             password=VALID_PASSWORD,
             rating=1350,
+            rating_bullet=1350,
+            rating_blitz=1350,
+            rating_rapid=1350,
+            rating_classical=1350,
         )
         self.player_1550 = User.objects.create_user(
             username="mm_1550",
             email="mm_1550@example.com",
             password=VALID_PASSWORD,
             rating=1550,
+            rating_bullet=1550,
+            rating_blitz=1550,
+            rating_rapid=1550,
+            rating_classical=1550,
         )
         self.player_1800 = User.objects.create_user(
             username="mm_1800",
             email="mm_1800@example.com",
             password=VALID_PASSWORD,
             rating=1800,
+            rating_bullet=1800,
+            rating_blitz=1800,
+            rating_rapid=1800,
+            rating_classical=1800,
         )
 
     def test_rating_range_pairs_suitable_opponent_and_excludes_1800(self):
@@ -171,3 +187,44 @@ class MatchmakingServiceAndAPITests(APITestCase):
             ).count(),
             0,
         )
+
+    def test_matchmaking_uses_category_specific_rating_snapshot(self):
+        split_player = User.objects.create_user(
+            username="mm_split",
+            email="mm_split@example.com",
+            password=VALID_PASSWORD,
+            rating=1800,
+            rating_rapid=1800,
+            rating_blitz=1220,
+        )
+        base_time = timezone.now()
+        self.service.join_queue(
+            user=self.player_1200,
+            initial_seconds=600,
+            increment_seconds=0,
+            current_time=base_time,
+        )
+        rapid_result = self.service.join_queue(
+            user=split_player,
+            initial_seconds=600,
+            increment_seconds=0,
+            current_time=base_time + timedelta(seconds=1),
+        )
+        self.assertEqual(rapid_result["status"], MatchmakingQueueEntry.Status.WAITING)
+
+        self.service.leave_queue(user=self.player_1200)
+        self.service.leave_queue(user=split_player)
+
+        self.service.join_queue(
+            user=self.player_1200,
+            initial_seconds=180,
+            increment_seconds=0,
+            current_time=base_time + timedelta(seconds=2),
+        )
+        blitz_result = self.service.join_queue(
+            user=split_player,
+            initial_seconds=180,
+            increment_seconds=0,
+            current_time=base_time + timedelta(seconds=3),
+        )
+        self.assertEqual(blitz_result["status"], MatchmakingQueueEntry.Status.MATCHED)

@@ -1,5 +1,5 @@
 import secrets
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
@@ -7,6 +7,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from config.constants import (
+    ACTIVE_AI_GAME_TIMEOUT_MINUTES,
     DEFAULT_INCREMENT_SECONDS,
     DEFAULT_INITIAL_SECONDS,
     DEFAULT_RECONNECT_TIMEOUT_SECONDS,
@@ -14,6 +15,7 @@ from config.constants import (
     MILLISECONDS_PER_SECOND,
     ROOM_CODE_ALPHABET,
     ROOM_CODE_LENGTH,
+    WAITING_ROOM_TIMEOUT_MINUTES,
 )
 
 from .clocks import (
@@ -59,6 +61,7 @@ def _serialize_player(user) -> dict | None:
         "id": user.id,
         "username": user.username,
         "rating": user.rating,
+        "ratings": user.get_ratings_map(),
     }
 
 
@@ -339,6 +342,11 @@ class GameService:
         if game.status != Game.Status.WAITING or game.black_player_id is not None:
             raise InvalidGameStateError("This room is no longer available to join.")
 
+        waiting_cutoff = now - timedelta(minutes=WAITING_ROOM_TIMEOUT_MINUTES)
+        if game.updated_at < waiting_cutoff:
+            game.delete()
+            raise GameNotFoundError("This room has expired.")
+
         if game.white_player_id == joining_user.id:
             raise InvalidGameStateError("You cannot join your own room.")
 
@@ -400,8 +408,30 @@ class GameService:
         self._assert_participant(game, user.id)
         return self.check_game_timeouts(game.pk, current_time=current_time)
 
-    def list_active_games_for_user(self, user) -> list[Game]:
-        return list(
+    def cleanup_stale_games(self, current_time: datetime | None = None) -> int:
+        now = current_time or timezone.now()
+        waiting_cutoff = now - timedelta(minutes=WAITING_ROOM_TIMEOUT_MINUTES)
+        ai_cutoff = now - timedelta(minutes=ACTIVE_AI_GAME_TIMEOUT_MINUTES)
+
+        deleted_waiting, _ = Game.objects.filter(
+            status=Game.Status.WAITING,
+            updated_at__lt=waiting_cutoff,
+        ).delete()
+        deleted_ai, _ = Game.objects.filter(
+            mode=Game.Mode.AI,
+            status=Game.Status.ACTIVE,
+            updated_at__lt=ai_cutoff,
+        ).delete()
+        return deleted_waiting + deleted_ai
+
+    def list_active_games_for_user(
+        self,
+        user,
+        current_time: datetime | None = None,
+    ) -> list[Game]:
+        now = current_time or timezone.now()
+        self.cleanup_stale_games(current_time=now)
+        candidates = list(
             Game.objects.filter(
                 Q(white_player=user) | Q(black_player=user),
                 status__in=(Game.Status.WAITING, Game.Status.ACTIVE),
@@ -409,6 +439,16 @@ class GameService:
             .select_related("white_player", "black_player", "winner")
             .order_by("-updated_at")
         )
+        active_games = []
+        for game in candidates:
+            if game.status == Game.Status.ACTIVE and game.mode != Game.Mode.AI:
+                updated_game, did_timeout = self.check_game_timeouts(game.pk, current_time=now)
+                if did_timeout:
+                    continue
+                active_games.append(updated_game)
+                continue
+            active_games.append(game)
+        return active_games
 
     def make_move(
         self,
@@ -608,7 +648,7 @@ class GameService:
             "white_time_remaining_ms": clock_snapshot.white_time_remaining_ms,
             "black_time_remaining_ms": clock_snapshot.black_time_remaining_ms,
             "active_turn": active_turn,
-            "is_running": game.status == Game.Status.ACTIVE,
+            "is_running": game.status == Game.Status.ACTIVE and game.turn_started_at is not None,
             "server_timestamp": now.isoformat(),
         }
 
@@ -719,6 +759,7 @@ class GameService:
             "black_player": _serialize_player(game.black_player),
             "current_fen": game.current_fen,
             "turn": clock_payload["active_turn"],
+            "is_clock_running": clock_payload["is_running"],
             "is_check": self.chess_engine.is_in_check(game.current_fen),
             "legal_moves": self.chess_engine.get_legal_moves(game.current_fen) if is_active else [],
             "move_count": game.move_count,

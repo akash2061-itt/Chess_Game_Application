@@ -28,6 +28,7 @@ from .clocks import (
     classify_time_control,
 )
 from .consumers import _pending_forfeit_tasks
+from .exceptions import GameNotFoundError
 from .engine import (
     OUTCOME_BLACK_WIN,
     OUTCOME_DRAW,
@@ -460,6 +461,54 @@ class GamesRESTAPITests(APITestCase):
         self.assertEqual(pgn_response.status_code, status.HTTP_200_OK)
         self.assertEqual(pgn_response["Content-Type"], "application/x-chess-pgn")
         self.assertIn("1. e4 e5", pgn_response.content.decode("utf-8"))
+
+    def test_stale_waiting_rooms_and_ai_games_are_deleted_on_timeout(self):
+        service = GameService()
+        now = timezone.now()
+
+        expired_room = service.create_game(creator=self.white, game_mode=Game.Mode.PRIVATE)
+        fresh_room = service.create_game(creator=self.white, game_mode=Game.Mode.PRIVATE)
+        stale_ai_game = Game.objects.create(
+            white_player=self.white,
+            mode=Game.Mode.AI,
+            status=Game.Status.ACTIVE,
+            time_control_category=Game.TimeControlCategory.RAPID,
+            initial_seconds=600,
+            increment_seconds=0,
+            white_time_remaining_ms=600000,
+            black_time_remaining_ms=600000,
+        )
+        fresh_ai_game = Game.objects.create(
+            white_player=self.white,
+            mode=Game.Mode.AI,
+            status=Game.Status.ACTIVE,
+            time_control_category=Game.TimeControlCategory.RAPID,
+            initial_seconds=600,
+            increment_seconds=0,
+            white_time_remaining_ms=600000,
+            black_time_remaining_ms=600000,
+        )
+
+        Game.objects.filter(pk=expired_room.pk).update(updated_at=now - timedelta(minutes=20))
+        Game.objects.filter(pk=stale_ai_game.pk).update(updated_at=now - timedelta(minutes=90))
+
+        active_games = service.list_active_games_for_user(self.white, current_time=now)
+        active_ids = {game.id for game in active_games}
+
+        self.assertFalse(Game.objects.filter(pk=expired_room.pk).exists())
+        self.assertFalse(Game.objects.filter(pk=stale_ai_game.pk).exists())
+        self.assertIn(fresh_room.id, active_ids)
+        self.assertIn(fresh_ai_game.id, active_ids)
+
+        expired_join_room = service.create_game(creator=self.white, game_mode=Game.Mode.PRIVATE)
+        Game.objects.filter(pk=expired_join_room.pk).update(updated_at=now - timedelta(minutes=20))
+        with self.assertRaises(GameNotFoundError):
+            service.join_game_by_code(
+                joining_user=self.black,
+                room_code=expired_join_room.room_code,
+                current_time=now,
+            )
+        self.assertFalse(Game.objects.filter(pk=expired_join_room.pk).exists())
 
 
 class GameWebSocketTests(TransactionTestCase):

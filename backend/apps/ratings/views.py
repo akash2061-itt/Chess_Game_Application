@@ -15,7 +15,8 @@ class MyStatisticsView(APIView):
     permission_classes = [IsActivePlayer]
 
     def get(self, request):
-        statistics = rating_service.get_player_statistics(request.user)
+        category = request.query_params.get("category")
+        statistics = rating_service.get_player_statistics(request.user, category=category)
         return Response(statistics, status=status.HTTP_200_OK)
 
 
@@ -25,7 +26,8 @@ class LeaderboardView(APIView):
 
     def get(self, request):
         period = request.query_params.get("period", LEADERBOARD_PERIOD_GLOBAL)
-        leaderboard = rating_service.get_leaderboard(period=period)
+        category = request.query_params.get("category")
+        leaderboard = rating_service.get_leaderboard(period=period, category=category)
         return Response(leaderboard, status=status.HTTP_200_OK)
 
 
@@ -34,5 +36,6 @@ class PlayerRatingView(APIView):
     authentication_classes = []
 
     def get(self, request, player_id: int):
-        rating_summary = rating_service.get_player_rating(player_id)
+        category = request.query_params.get("category")
+        rating_summary = rating_service.get_player_rating(player_id, category=category)
         return Response(rating_summary, status=status.HTTP_200_OK)

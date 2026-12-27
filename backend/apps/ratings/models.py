@@ -1,6 +1,8 @@
 from django.conf import settings
 from django.db import models
 
+from config.constants import TIME_CONTROL_CHOICES, TIME_CONTROL_RAPID
+
 
 class RatingHistory(models.Model):
     class Outcome(models.TextChoices):
@@ -25,6 +27,11 @@ class RatingHistory(models.Model):
         blank=True,
         related_name="+",
     )
+    time_control_category = models.CharField(
+        max_length=16,
+        choices=TIME_CONTROL_CHOICES,
+        default=TIME_CONTROL_RAPID,
+    )
     old_rating = models.IntegerField()
     new_rating = models.IntegerField()
     rating_delta = models.IntegerField()
@@ -42,6 +49,10 @@ class RatingHistory(models.Model):
         ]
         indexes = [
             models.Index(fields=["player", "created_at"], name="idx_rating_hist_player_time"),
+            models.Index(
+                fields=["player", "time_control_category", "created_at"],
+                name="idx_rating_hist_cat_time",
+            ),
             models.Index(fields=["created_at"], name="idx_rating_hist_created"),
         ]
 

@@ -329,7 +329,8 @@ export default function PlayLobbyPage() {
                   </td>
                   <td>
                     {game.white_player?.username || 'White'} vs{' '}
-                    {game.black_player?.username || 'Waiting...'}
+                    {game.black_player?.username ||
+                      (game.mode === 'AI' ? 'Computer AI' : 'Waiting...')}
                   </td>
                   <td>
                     <span className={`badge ${game.status === GAME_STATUS.ACTIVE ? 'badge-active' : ''}`}>

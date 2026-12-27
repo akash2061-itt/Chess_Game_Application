@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { RELATIONSHIP_STATUS } from '../app/constants'
 import { gameRoomPath, ROUTES } from '../app/routes'
+import RatingBadgesRow from '../components/RatingBadgesRow'
+import TrophyShowcase from '../components/TrophyShowcase'
 import { useAuth } from '../context/AuthContext'
 import { createFriendChallenge } from '../features/social/challengeFriend'
 import { socialApi } from '../services/socialApi'
@@ -86,7 +88,8 @@ export default function PlayerProfilePage() {
   const isOwnProfile = user && Number(user.id) === Number(profile.id)
 
   return (
-    <div className="card" style={{ maxWidth: '640px', margin: '0 auto' }}>
+    <div style={{ maxWidth: '640px', margin: '0 auto' }}>
+    <div className="card">
       <div className="section-header" style={{ marginBottom: '0.75rem' }}>
         <div>
           <h2 style={{ margin: 0 }}>{profile.username}</h2>
@@ -105,10 +108,12 @@ export default function PlayerProfilePage() {
 
       <p>{profile.bio || 'No bio added yet.'}</p>
 
-      <div className="row-actions" style={{ marginBottom: '1rem' }}>
+      <div className="row-actions" style={{ marginBottom: '0.75rem', flexWrap: 'wrap' }}>
         <span className="badge">Games Played: {profile.games_played}</span>
         <span className="badge badge-active">Wins: {profile.wins}</span>
       </div>
+
+      <RatingBadgesRow ratings={profile.ratings} style={{ marginBottom: '1rem' }} />
 
       {user && !isOwnProfile && (
         <div className="row-actions">
@@ -148,6 +153,8 @@ export default function PlayerProfilePage() {
           )}
         </div>
       )}
+    </div>
+    <TrophyShowcase trophies={profile.trophies || []} />
     </div>
   )
 }
