@@ -1,4 +1,5 @@
 import os
+import shutil
 from abc import ABC, abstractmethod
 
 import chess
@@ -130,11 +131,11 @@ def _evaluate_material_and_center(board: chess.Board, perspective_color: bool) -
 
 class StockfishEngineClient(IChessEngineClient):
     def __init__(self, executable_path: str | None = None):
-        self.executable_path = (
-            executable_path
-            if executable_path is not None
-            else getattr(settings, "STOCKFISH_PATH", "").strip()
-        )
+        if executable_path is not None:
+            self.executable_path = executable_path
+            return
+        configured_path = getattr(settings, "STOCKFISH_PATH", "").strip()
+        self.executable_path = configured_path or (shutil.which("stockfish") or "")
 
     @property
     def engine_name(self) -> str:

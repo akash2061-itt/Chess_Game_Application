@@ -1,3 +1,5 @@
+from unittest.mock import patch
+
 import chess
 from django.contrib.auth import get_user_model
 from django.test import TestCase
@@ -39,6 +41,12 @@ class OpeningBookValidationTests(TestCase):
 
 class DailyPuzzleAPITests(APITestCase):
     def setUp(self):
+        http_patcher = patch(
+            "apps.learning.external_puzzles.UrllibJsonHttpClient.get_json",
+            return_value=None,
+        )
+        http_patcher.start()
+        self.addCleanup(http_patcher.stop)
         self.player = User.objects.create_user(
             username="puzzle_solver",
             email="puzzle@example.com",
@@ -159,6 +167,23 @@ class DailyPuzzleAPITests(APITestCase):
         self.assertEqual(response.data["opponent_best_move_san"], "Kxh2")
         self.assertIn("Kxh2", response.data["coach_message"])
         self.assertIn("queen", response.data["coach_message"].lower())
+
+    def test_wrong_move_uses_engine_refutation_with_multiple_legal_replies(self):
+        from apps.ai.engine_client import MockChessEngineClient
+        from .strategies import PuzzleMoveValidator
+
+        validator = PuzzleMoveValidator(engine_client=MockChessEngineClient())
+        result = validator.evaluate(
+            fen="4r1k1/5ppp/8/8/8/8/4QPPP/6K1 w - - 0 1",
+            submitted_moves=["e2e7"],
+            expected_solution=["e2e8"],
+            theme="Back Rank Mate",
+            hint="Use the back rank.",
+        )
+        self.assertFalse(result.is_correct)
+        self.assertEqual(result.opponent_best_move_uci, "e8e7")
+        self.assertEqual(result.opponent_best_move_san, "Rxe7")
+        self.assertIn("queen", result.coach_message.lower())
 
     def test_alternate_checkmate_in_one_is_accepted_as_correct(self):
         edge_puzzle = Puzzle.objects.create(

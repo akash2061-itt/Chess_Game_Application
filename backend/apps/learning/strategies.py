@@ -5,7 +5,11 @@ from datetime import date
 import chess
 from django.db.models import QuerySet
 
-from apps.ai.engine_client import choose_move_with_fallback
+from apps.ai.engine_client import (
+    IChessEngineClient,
+    build_chess_engine_client,
+    choose_move_with_fallback,
+)
 from apps.ai.tactics import PIECE_NAMES
 from config.constants import (
     AI_DIFFICULTY_INTERMEDIATE,
@@ -142,8 +146,13 @@ def get_puzzle_strategy(mode: str) -> PuzzleSelectionStrategy:
 
 
 class PuzzleMoveValidator:
-    def __init__(self, coach: PuzzleCoach | None = None):
+    def __init__(
+        self,
+        coach: PuzzleCoach | None = None,
+        engine_client: IChessEngineClient | None = None,
+    ):
         self.coach = coach or PuzzleCoach()
+        self.engine_client = engine_client or build_chess_engine_client()
 
     def _find_opponent_refutation(self, board_after: chess.Board) -> dict:
         empty = {
@@ -167,6 +176,7 @@ class PuzzleMoveValidator:
         else:
             try:
                 reply_uci, _ = choose_move_with_fallback(
+                    self.engine_client,
                     board_after.fen(),
                     AI_DIFFICULTY_INTERMEDIATE,
                 )
