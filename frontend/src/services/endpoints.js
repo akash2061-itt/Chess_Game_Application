@@ -10,10 +10,13 @@ export const API_ENDPOINTS = {
     LOGIN: '/auth/login',
     LOGOUT: '/auth/logout',
     CHANGE_PASSWORD: '/auth/change-password',
+    PASSWORD_RESET: '/auth/password-reset',
+    PASSWORD_RESET_CONFIRM: '/auth/password-reset/confirm',
   },
   USERS: {
     ME: '/users/me',
     MY_GAMES: '/users/me/games',
+    MY_FAVORITE_GAMES: '/users/me/games/favorites',
     MY_STATISTICS: '/users/me/statistics',
   },
   MATCHMAKING: {
@@ -49,6 +52,7 @@ export const API_ENDPOINTS = {
     TIME_CONTROLS: '/games/time-controls',
     DETAIL: (gameId) => `/games/${gameId}`,
     RECORD: (gameId) => `/games/${gameId}/record`,
+    FAVORITE: (gameId) => `/games/${gameId}/favorite`,
     REVIEW: (gameId) => `/games/${gameId}/review`,
     EXPORT_PGN: (gameId) => `/games/${gameId}/export/pgn`,
     RESIGN: (gameId) => `/games/${gameId}/resign`,

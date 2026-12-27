@@ -9,6 +9,7 @@ from .constants import (
     DEFAULT_API_PAGE_SIZE,
     DEFAULT_RECONNECT_TIMEOUT_SECONDS,
     MIN_PASSWORD_LENGTH,
+    PASSWORD_RESET_TIMEOUT_SECONDS,
     REFRESH_TOKEN_LIFETIME_DAYS,
 )
 
@@ -158,4 +159,19 @@ else:
 STOCKFISH_PATH = os.getenv("STOCKFISH_PATH", "").strip()
 RECONNECT_TIMEOUT_SECONDS = int(
     os.getenv("RECONNECT_TIMEOUT_SECONDS", str(DEFAULT_RECONNECT_TIMEOUT_SECONDS))
+)
+
+EMAIL_BACKEND = os.getenv(
+    "EMAIL_BACKEND",
+    "django.core.mail.backends.console.EmailBackend",
+)
+EMAIL_HOST = os.getenv("EMAIL_HOST", "").strip()
+EMAIL_PORT = int(os.getenv("EMAIL_PORT", "587"))
+EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "").strip()
+EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = os.getenv("EMAIL_USE_TLS", "True").lower() in ("true", "1", "yes")
+DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "noreply@chessarena.local")
+FRONTEND_BASE_URL = os.getenv("FRONTEND_BASE_URL", "http://localhost:5173").rstrip("/")
+PASSWORD_RESET_TIMEOUT = int(
+    os.getenv("PASSWORD_RESET_TIMEOUT_SECONDS", str(PASSWORD_RESET_TIMEOUT_SECONDS))
 )

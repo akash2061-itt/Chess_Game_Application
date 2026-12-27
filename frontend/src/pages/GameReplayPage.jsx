@@ -332,6 +332,21 @@ export default function GameReplayPage() {
     }
   }
 
+  const handleToggleFavorite = async () => {
+    if (!user || !record) {
+      return
+    }
+    setErrorMessage('')
+    try {
+      const response = record.is_favorite
+        ? await gamesApi.removeFavoriteGame(gameId)
+        : await gamesApi.saveFavoriteGame(gameId)
+      setRecord((previous) => (previous ? { ...previous, is_favorite: response.is_favorite } : previous))
+    } catch (error) {
+      setErrorMessage(error.message)
+    }
+  }
+
   const movePairs = groupMovesIntoPairs(record.moves)
 
   return (
@@ -550,6 +565,15 @@ export default function GameReplayPage() {
             >
               Flip
             </button>
+            {user && record.status === GAME_STATUS.COMPLETED && (
+              <button
+                type="button"
+                className={`btn ${record.is_favorite ? '' : 'btn-secondary'}`}
+                onClick={handleToggleFavorite}
+              >
+                {record.is_favorite ? '★ Saved' : '☆ Save'}
+              </button>
+            )}
             <button type="button" className="btn btn-secondary" onClick={handleDownloadPgn}>
               Download PGN
             </button>

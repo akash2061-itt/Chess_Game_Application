@@ -462,6 +462,54 @@ class GamesRESTAPITests(APITestCase):
         self.assertEqual(pgn_response["Content-Type"], "application/x-chess-pgn")
         self.assertIn("1. e4 e5", pgn_response.content.decode("utf-8"))
 
+    def test_favorite_games_save_list_and_remove(self):
+        service = GameService()
+        created_active = service.create_game(creator=self.white, game_mode=Game.Mode.PRIVATE)
+        self.client.force_authenticate(user=self.white)
+        active_fav = self.client.post(
+            reverse("games-favorite", kwargs={"game_id": created_active.id})
+        )
+        self.assertEqual(active_fav.status_code, status.HTTP_400_BAD_REQUEST)
+
+        joined = service.join_game_by_code(joining_user=self.black, room_code=created_active.room_code)
+        service.make_move(game_id=joined.id, user=self.white, uci_move="e2e4")
+        service.resign_game(game_id=joined.id, user=self.black)
+
+        save_res = self.client.post(reverse("games-favorite", kwargs={"game_id": joined.id}))
+        self.assertEqual(save_res.status_code, status.HTTP_200_OK)
+        self.assertTrue(save_res.data["is_favorite"])
+
+        save_again_res = self.client.post(reverse("games-favorite", kwargs={"game_id": joined.id}))
+        self.assertEqual(save_again_res.status_code, status.HTTP_200_OK)
+        self.assertTrue(save_again_res.data["is_favorite"])
+
+        history_res = self.client.get(reverse("users-me-games"))
+        self.assertTrue(history_res.data[0]["is_favorite"])
+
+        record_res = self.client.get(reverse("games-record", kwargs={"game_id": joined.id}))
+        self.assertTrue(record_res.data["is_favorite"])
+
+        fav_list_res = self.client.get(reverse("users-me-favorite-games"))
+        self.assertEqual(fav_list_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(fav_list_res.data), 1)
+        self.assertEqual(fav_list_res.data[0]["game_id"], str(joined.id))
+
+        self.client.force_authenticate(user=self.outsider)
+        outsider_save = self.client.post(reverse("games-favorite", kwargs={"game_id": joined.id}))
+        self.assertEqual(outsider_save.status_code, status.HTTP_200_OK)
+        outsider_favs = self.client.get(reverse("users-me-favorite-games"))
+        self.assertEqual(len(outsider_favs.data), 1)
+        self.assertEqual(outsider_favs.data[0]["personal_result"], "SAVED")
+
+        self.client.force_authenticate(user=self.white)
+        remove_res = self.client.delete(reverse("games-favorite", kwargs={"game_id": joined.id}))
+        self.assertEqual(remove_res.status_code, status.HTTP_200_OK)
+        self.assertFalse(remove_res.data["is_favorite"])
+        empty_favs = self.client.get(reverse("users-me-favorite-games"))
+        self.assertEqual(len(empty_favs.data), 0)
+        filtered_history = self.client.get(f"{reverse('users-me-games')}?favorites=true")
+        self.assertEqual(len(filtered_history.data), 0)
+
     def test_stale_waiting_rooms_and_ai_games_are_deleted_on_timeout(self):
         service = GameService()
         now = timezone.now()

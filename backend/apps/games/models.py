@@ -216,3 +216,33 @@ class Move(models.Model):
 
     def __str__(self) -> str:
         return f"Game {self.game_id} #{self.move_number}: {self.notation}"
+
+
+class FavoriteGame(models.Model):
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="favorite_games",
+    )
+    game = models.ForeignKey(
+        Game,
+        on_delete=models.CASCADE,
+        related_name="favorited_by",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "favorite_games"
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "game"],
+                name="uniq_favorite_user_game",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["user", "-created_at"], name="idx_fav_games_user_created"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Favorite {self.user_id} -> {self.game_id}"

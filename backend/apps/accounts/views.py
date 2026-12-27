@@ -3,10 +3,17 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from config.constants import (
+    PASSWORD_RESET_CONFIRM_MESSAGE,
+    PASSWORD_RESET_REQUEST_MESSAGE,
+)
+
 from .permissions import IsActivePlayer
 from .serializers import (
     ChangePasswordSerializer,
     LoginSerializer,
+    PasswordResetConfirmSerializer,
+    PasswordResetRequestSerializer,
     ProfileUpdateSerializer,
     RegisterSerializer,
     UserProfileSerializer,
@@ -86,3 +93,31 @@ class ChangePasswordView(APIView):
         serializer.is_valid(raise_exception=True)
         AccountService.change_password(request.user, **serializer.validated_data)
         return Response({"message": "Password updated successfully"}, status=status.HTTP_200_OK)
+
+
+class PasswordResetRequestView(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def post(self, request):
+        serializer = PasswordResetRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        AccountService.request_password_reset(**serializer.validated_data)
+        return Response(
+            {"message": PASSWORD_RESET_REQUEST_MESSAGE},
+            status=status.HTTP_200_OK,
+        )
+
+
+class PasswordResetConfirmView(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def post(self, request):
+        serializer = PasswordResetConfirmSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        AccountService.confirm_password_reset(**serializer.validated_data)
+        return Response(
+            {"message": PASSWORD_RESET_CONFIRM_MESSAGE},
+            status=status.HTTP_200_OK,
+        )

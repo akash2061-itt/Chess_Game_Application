@@ -1,12 +1,18 @@
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
+from django.contrib.auth.tokens import default_token_generator
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.core.mail import send_mail
+from django.utils.encoding import force_bytes, force_str
+from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 from rest_framework.exceptions import AuthenticationFailed, PermissionDenied, ValidationError
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from config.constants import (
     BEARER_TOKEN_TYPE,
     EDITABLE_PROFILE_FIELDS,
+    PASSWORD_RESET_INVALID_LINK_MESSAGE,
     PROVISIONAL_ELO_RATING,
 )
 
@@ -97,6 +103,62 @@ class AccountService:
     ) -> None:
         if not account_user.check_password(current_password):
             raise ValidationError({"current_password": "Current password is incorrect."})
+
+        cls._validate_account_password(new_password, field_name="new_password", user=account_user)
+        account_user.set_password(new_password)
+        account_user.save(update_fields=["password", "updated_at"])
+
+    @staticmethod
+    def build_password_reset_url(account_user: User) -> str:
+        uid = urlsafe_base64_encode(force_bytes(account_user.pk))
+        token = default_token_generator.make_token(account_user)
+        return f"{settings.FRONTEND_BASE_URL}/auth?mode=reset&uid={uid}&token={token}"
+
+    @classmethod
+    def request_password_reset(cls, *, email: str) -> None:
+        normalized_email = email.strip().lower()
+        account_user = User.objects.filter(
+            email__iexact=normalized_email,
+            is_active=True,
+            status=User.Status.ACTIVE,
+        ).first()
+        if account_user is None:
+            return
+
+        reset_url = cls.build_password_reset_url(account_user)
+        message_body = (
+            f"Hello {account_user.username},\n\n"
+            "We received a request to reset your Chess Game Application password.\n"
+            f"Use the link below to choose a new password:\n{reset_url}\n\n"
+            "If you did not request this, you can safely ignore this email."
+        )
+        send_mail(
+            subject="Reset your Chess Arena password",
+            message=message_body,
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            recipient_list=[account_user.email],
+            fail_silently=False,
+        )
+
+    @classmethod
+    def confirm_password_reset(
+        cls,
+        *,
+        uid: str,
+        token: str,
+        new_password: str,
+    ) -> None:
+        try:
+            decoded_user_id = force_str(urlsafe_base64_decode(uid))
+            account_user = User.objects.get(pk=decoded_user_id)
+        except (TypeError, ValueError, OverflowError, User.DoesNotExist):
+            raise ValidationError({"detail": PASSWORD_RESET_INVALID_LINK_MESSAGE})
+
+        if account_user.is_suspended or not account_user.is_active:
+            raise ValidationError({"detail": PASSWORD_RESET_INVALID_LINK_MESSAGE})
+
+        if not default_token_generator.check_token(account_user, token):
+            raise ValidationError({"detail": PASSWORD_RESET_INVALID_LINK_MESSAGE})
 
         cls._validate_account_password(new_password, field_name="new_password", user=account_user)
         account_user.set_password(new_password)

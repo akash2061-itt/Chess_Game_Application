@@ -8,9 +8,11 @@ from .views import (
     CreateGameView,
     DrawActionView,
     GameDetailView,
+    GameFavoriteView,
     GamePgnExportView,
     GameRecordView,
     JoinGameView,
+    MyFavoriteGamesView,
     MyGamesHistoryView,
     ResignGameView,
     TimeControlPresetListView,
@@ -61,6 +63,16 @@ urlpatterns = [
         API_ROUTES["USERS_ME_GAMES"],
         MyGamesHistoryView.as_view(),
         name=URL_NAMES["USERS_ME_GAMES"],
+    ),
+    path(
+        API_ROUTES["USERS_ME_FAVORITE_GAMES"],
+        MyFavoriteGamesView.as_view(),
+        name=URL_NAMES["USERS_ME_FAVORITE_GAMES"],
+    ),
+    path(
+        API_ROUTES["GAMES_FAVORITE"],
+        GameFavoriteView.as_view(),
+        name=URL_NAMES["GAMES_FAVORITE"],
     ),
     path(
         API_ROUTES["GAMES_RECORD"],

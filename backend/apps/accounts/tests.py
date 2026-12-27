@@ -1,7 +1,12 @@
+from urllib.parse import parse_qs, urlparse
+
 from django.contrib.auth import get_user_model
+from django.core import mail
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
+
+from config.constants import PASSWORD_RESET_REQUEST_MESSAGE
 
 from .models import PROVISIONAL_ELO_RATING
 
@@ -111,3 +116,104 @@ class AccountsAPITests(APITestCase):
         self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {access_token}")
         blocked_profile_response = self.client.get(self.profile_url)
         self.assertEqual(blocked_profile_response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_password_reset_email_flow_and_token_invalidation(self):
+        player = User.objects.create_user(
+            username="reset_player",
+            email="reset@example.com",
+            password=VALID_PASSWORD,
+        )
+        reset_request_url = reverse("auth-password-reset")
+        reset_confirm_url = reverse("auth-password-reset-confirm")
+
+        unknown_response = self.client.post(
+            reset_request_url,
+            {"email": "missing@example.com"},
+            format="json",
+        )
+        self.assertEqual(unknown_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(unknown_response.data["message"], PASSWORD_RESET_REQUEST_MESSAGE)
+        self.assertEqual(len(mail.outbox), 0)
+
+        known_response = self.client.post(
+            reset_request_url,
+            {"email": player.email},
+            format="json",
+        )
+        self.assertEqual(known_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(known_response.data["message"], PASSWORD_RESET_REQUEST_MESSAGE)
+        self.assertEqual(len(mail.outbox), 1)
+
+        email_body = mail.outbox[0].body
+        reset_link = next(line.strip() for line in email_body.splitlines() if "mode=reset" in line)
+        query_params = parse_qs(urlparse(reset_link).query)
+        uid = query_params["uid"][0]
+        token = query_params["token"][0]
+
+        bad_confirm = self.client.post(
+            reset_confirm_url,
+            {"uid": uid, "token": "invalid-token", "new_password": "BrandNewPassword456!"},
+            format="json",
+        )
+        self.assertEqual(bad_confirm.status_code, status.HTTP_400_BAD_REQUEST)
+
+        new_password = "BrandNewPassword456!"
+        confirm_response = self.client.post(
+            reset_confirm_url,
+            {"uid": uid, "token": token, "new_password": new_password},
+            format="json",
+        )
+        self.assertEqual(confirm_response.status_code, status.HTTP_200_OK)
+
+        reused_token_response = self.client.post(
+            reset_confirm_url,
+            {"uid": uid, "token": token, "new_password": "AnotherPassword789!"},
+            format="json",
+        )
+        self.assertEqual(reused_token_response.status_code, status.HTTP_400_BAD_REQUEST)
+
+        old_login = self.client.post(
+            self.login_url,
+            {"email": player.email, "password": VALID_PASSWORD},
+            format="json",
+        )
+        self.assertEqual(old_login.status_code, status.HTTP_403_FORBIDDEN)
+
+        new_login = self.client.post(
+            self.login_url,
+            {"email": player.email, "password": new_password},
+            format="json",
+        )
+        self.assertEqual(new_login.status_code, status.HTTP_200_OK)
+
+    def test_suspended_user_cannot_request_or_confirm_password_reset(self):
+        suspended = User.objects.create_user(
+            username="suspended_reset",
+            email="suspended@example.com",
+            password=VALID_PASSWORD,
+        )
+        from .services import AccountService
+
+        reset_url = AccountService.build_password_reset_url(suspended)
+        query_params = parse_qs(urlparse(reset_url).query)
+        suspended.status = User.Status.SUSPENDED
+        suspended.save(update_fields=["status"])
+
+        request_res = self.client.post(
+            reverse("auth-password-reset"),
+            {"email": suspended.email},
+            format="json",
+        )
+        self.assertEqual(request_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(mail.outbox), 0)
+
+        confirm_res = self.client.post(
+            reverse("auth-password-reset-confirm"),
+            {
+                "uid": query_params["uid"][0],
+                "token": query_params["token"][0],
+                "new_password": "BrandNewPassword456!",
+            },
+            format="json",
+        )
+        self.assertEqual(confirm_res.status_code, status.HTTP_400_BAD_REQUEST)

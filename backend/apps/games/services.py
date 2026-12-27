@@ -42,7 +42,7 @@ from .exceptions import (
     InvalidMoveError,
     StaleMoveError,
 )
-from .models import Game, Move
+from .models import FavoriteGame, Game, Move
 from .serializers import DRAW_ACTION_ACCEPT, DRAW_ACTION_DECLINE, DRAW_ACTION_OFFER
 
 
@@ -661,9 +661,55 @@ class GameService:
             game = self._persist_pgn(game, game.result)
         return game
 
-    def list_completed_games_for_user(self, user) -> list[dict]:
+    def _serialize_history_row(
+        self,
+        game: Game,
+        user,
+        *,
+        rating_entry=None,
+        is_favorite: bool = False,
+    ) -> dict:
+        player_color = game.get_player_color(user.id)
+        if player_color == COLOR_WHITE:
+            opponent = game.black_player
+            personal_result = self._resolve_personal_result(game, user.id)
+        elif player_color == COLOR_BLACK:
+            opponent = game.white_player
+            personal_result = self._resolve_personal_result(game, user.id)
+        else:
+            opponent = None
+            personal_result = "SAVED"
+        return {
+            "game_id": str(game.id),
+            "mode": game.mode,
+            "is_rated": game.is_rated,
+            "time_control_category": game.time_control_category,
+            "initial_seconds": game.initial_seconds,
+            "increment_seconds": game.increment_seconds,
+            "player_color": player_color,
+            "white_player": _serialize_player(game.white_player),
+            "black_player": _serialize_player(game.black_player),
+            "opponent": _serialize_player(opponent),
+            "result": game.result,
+            "personal_result": personal_result,
+            "termination": game.termination,
+            "move_count": game.move_count,
+            "rating_delta": rating_entry.rating_delta if rating_entry else None,
+            "new_rating": rating_entry.new_rating if rating_entry else None,
+            "duration_seconds": self._calculate_duration_seconds(game),
+            "ended_at": game.ended_at.isoformat() if game.ended_at else None,
+            "is_favorite": is_favorite,
+        }
+
+    def _load_rating_entries_by_game_id(self, user, game_ids: list) -> dict:
+        if not game_ids:
+            return {}
         from apps.ratings.models import RatingHistory
 
+        entries = RatingHistory.objects.filter(game_id__in=game_ids, player=user)
+        return {entry.game_id: entry for entry in entries}
+
+    def list_completed_games_for_user(self, user) -> list[dict]:
         games = list(
             Game.objects.filter(
                 Q(white_player=user) | Q(black_player=user),
@@ -672,44 +718,62 @@ class GameService:
             .select_related("white_player", "black_player", "winner")
             .order_by("-ended_at", "-created_at")
         )
-        rating_entries = RatingHistory.objects.filter(
-            game_id__in=[game.id for game in games],
-            player=user,
-        )
-        delta_by_game_id = {entry.game_id: entry for entry in rating_entries}
-
-        history_rows = []
-        for game in games:
-            player_color = game.get_player_color(user.id)
-            opponent = game.black_player if player_color == COLOR_WHITE else game.white_player
-            rating_entry = delta_by_game_id.get(game.id)
-            history_rows.append(
-                {
-                    "game_id": str(game.id),
-                    "mode": game.mode,
-                    "is_rated": game.is_rated,
-                    "time_control_category": game.time_control_category,
-                    "initial_seconds": game.initial_seconds,
-                    "increment_seconds": game.increment_seconds,
-                    "player_color": player_color,
-                    "opponent": _serialize_player(opponent),
-                    "result": game.result,
-                    "personal_result": self._resolve_personal_result(game, user.id),
-                    "termination": game.termination,
-                    "move_count": game.move_count,
-                    "rating_delta": rating_entry.rating_delta if rating_entry else None,
-                    "new_rating": rating_entry.new_rating if rating_entry else None,
-                    "duration_seconds": self._calculate_duration_seconds(game),
-                    "ended_at": game.ended_at.isoformat() if game.ended_at else None,
-                }
+        game_ids = [game.id for game in games]
+        delta_by_game_id = self._load_rating_entries_by_game_id(user, game_ids)
+        favorite_game_ids = set(
+            FavoriteGame.objects.filter(user=user, game_id__in=game_ids).values_list(
+                "game_id",
+                flat=True,
             )
-        return history_rows
+        )
+        return [
+            self._serialize_history_row(
+                game,
+                user,
+                rating_entry=delta_by_game_id.get(game.id),
+                is_favorite=game.id in favorite_game_ids,
+            )
+            for game in games
+        ]
 
-    def build_game_record_payload(self, game: Game) -> dict:
+    def list_favorite_games_for_user(self, user) -> list[dict]:
+        favorites = list(
+            FavoriteGame.objects.filter(user=user, game__status=Game.Status.COMPLETED)
+            .select_related("game__white_player", "game__black_player", "game__winner")
+            .order_by("-created_at")
+        )
+        game_ids = [fav.game_id for fav in favorites]
+        delta_by_game_id = self._load_rating_entries_by_game_id(user, game_ids)
+        return [
+            self._serialize_history_row(
+                fav.game,
+                user,
+                rating_entry=delta_by_game_id.get(fav.game_id),
+                is_favorite=True,
+            )
+            for fav in favorites
+        ]
+
+    def set_favorite_game(self, *, game_id, user, is_favorite: bool) -> dict:
+        game = self._get_game_or_raise(game_id)
+        if game.status != Game.Status.COMPLETED:
+            raise InvalidGameStateError("Only completed games can be saved to favorites.")
+        if is_favorite:
+            FavoriteGame.objects.get_or_create(user=user, game=game)
+        else:
+            FavoriteGame.objects.filter(user=user, game=game).delete()
+        return {"game_id": str(game.id), "is_favorite": is_favorite}
+
+    def build_game_record_payload(self, game: Game, requesting_user=None) -> dict:
         from apps.learning.openings import identify_opening
 
         state_payload = self.build_game_state_payload(game)
         move_history_uci = [move["uci"] for move in state_payload["moves"]]
+        is_favorite = bool(
+            requesting_user
+            and requesting_user.is_authenticated
+            and FavoriteGame.objects.filter(user=requesting_user, game=game).exists()
+        )
 
         return {
             **state_payload,
@@ -717,6 +781,7 @@ class GameService:
             "duration_seconds": self._calculate_duration_seconds(game),
             "started_at": game.started_at.isoformat() if game.started_at else None,
             "ended_at": game.ended_at.isoformat() if game.ended_at else None,
+            "is_favorite": is_favorite,
         }
 
     def _load_rating_changes(self, game: Game) -> dict:

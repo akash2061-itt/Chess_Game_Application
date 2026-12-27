@@ -89,6 +89,14 @@ export const authApi = {
     apiRequest(API_ENDPOINTS.USERS.ME, { method: 'PATCH', body: payload }),
   changePassword: (payload) =>
     apiRequest(API_ENDPOINTS.AUTH.CHANGE_PASSWORD, { method: 'POST', body: payload }),
+  requestPasswordReset: (payload) =>
+    apiRequest(API_ENDPOINTS.AUTH.PASSWORD_RESET, { method: 'POST', body: payload, auth: false }),
+  confirmPasswordReset: (payload) =>
+    apiRequest(API_ENDPOINTS.AUTH.PASSWORD_RESET_CONFIRM, {
+      method: 'POST',
+      body: payload,
+      auth: false,
+    }),
 }
 
 export const moderationApi = {
