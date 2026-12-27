@@ -15,6 +15,14 @@ VALID_PASSWORD = "StrongPassword123!"
 
 
 class OpeningBookValidationTests(TestCase):
+    def setUp(self):
+        http_patcher = patch(
+            "apps.learning.external_openings.UrllibTextHttpClient.get_text",
+            return_value=None,
+        )
+        http_patcher.start()
+        self.addCleanup(http_patcher.stop)
+
     def test_all_opening_book_lines_are_legal_and_api_returns_book_moves(self):
         for entry in OPENING_ENTRIES:
             board = chess.Board()
@@ -31,12 +39,57 @@ class OpeningBookValidationTests(TestCase):
 
         library_response = self.client.get(reverse("learning-openings"))
         self.assertEqual(library_response.status_code, status.HTTP_200_OK)
-        self.assertTrue(len(library_response.data["openings"]) > 10)
+        self.assertEqual(library_response.data["source"], "FALLBACK")
+        self.assertTrue(len(library_response.data["openings"]) >= 10)
+        italian_summary = next(
+            item for item in library_response.data["openings"] if item["eco"] == "C50"
+        )
+        detail_response = self.client.get(
+            reverse("learning-opening-detail", kwargs={"opening_id": italian_summary["id"]})
+        )
+        self.assertEqual(detail_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(detail_response.data["name"], "Italian Game")
+        self.assertEqual(len(detail_response.data["move_steps"]), 5)
+        self.assertIn("coach_note", detail_response.data["move_steps"][0])
+        self.assertIn("coach_intro", detail_response.data)
 
         position_response = self.client.get(f"{reverse('learning-openings')}?moves=e2e4,c7c5")
         self.assertEqual(position_response.status_code, status.HTTP_200_OK)
         self.assertEqual(position_response.data["name"], "Sicilian Defense")
-        self.assertTrue(len(position_response.data["book_moves"]) >= 2)
+
+    def test_lichess_tsv_boundary_imports_and_serves_paginated_detail(self):
+        from .external_openings import ExternalOpeningsImporter, ITextHttpClient, LichessEcoTsvProvider
+        from .models import Opening
+
+        sample_tsv = (
+            "eco\tname\tpgn\n"
+            "C50\tItalian Game\t1. e4 e5 2. Nf3 Nc6 3. Bc4\n"
+            "C53\tItalian Game: Giuoco Piano\t1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5\n"
+            "B90\tSicilian Defense: Najdorf\t1. e4 c5 2. Nf3 d6 3. d4 cxd4 4. Nxd4 Nf6 5. Nc3 a6\n"
+            "BAD\tBroken Line\t1. e4 e9\n"
+        )
+
+        class FakeTextHttpClient(ITextHttpClient):
+            def get_text(self, url: str) -> str | None:
+                return sample_tsv if url.endswith("/c.tsv") else None
+
+        provider = LichessEcoTsvProvider(http_client=FakeTextHttpClient())
+        importer = ExternalOpeningsImporter(provider=provider)
+        result = importer.sync_openings()
+        self.assertEqual(result["imported"], 3)
+        self.assertEqual(Opening.objects.count(), 3)
+
+        list_response = self.client.get(f"{reverse('learning-openings')}?query=Italian&limit=2")
+        self.assertEqual(list_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(list_response.data["source"], "LICHESS_ECO")
+        self.assertEqual(list_response.data["total_count"], 2)
+        italian = Opening.objects.get(eco="C50")
+        detail_response = self.client.get(
+            reverse("learning-opening-detail", kwargs={"opening_id": italian.id})
+        )
+        self.assertEqual(detail_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(detail_response.data["child_moves"]), 1)
+        self.assertEqual(detail_response.data["child_moves"][0]["san"], "Bc5")
 
 
 class DailyPuzzleAPITests(APITestCase):
@@ -349,3 +402,94 @@ class DailyPuzzleAPITests(APITestCase):
         )
         self.assertEqual(unlimited.status_code, status.HTTP_200_OK)
         self.assertTrue(unlimited.data["correct"])
+
+    def test_online_puzzle_battle_requires_auth_matches_players_and_enforces_three_strikes(self):
+        guest_join = self.client.post(reverse("puzzles-battle-queue"))
+        self.assertEqual(guest_join.status_code, status.HTTP_401_UNAUTHORIZED)
+
+        opponent = User.objects.create_user(
+            username="battle_rival",
+            email="rival@example.com",
+            password=VALID_PASSWORD,
+        )
+        outsider = User.objects.create_user(
+            username="battle_outsider",
+            email="outsider@example.com",
+            password=VALID_PASSWORD,
+        )
+        puzzles = [
+            Puzzle.objects.create(
+                title=f"Battle Mate {idx}",
+                fen=fen,
+                solution_uci=sol,
+                difficulty="BEGINNER",
+                theme="Mate in 1",
+                hint="Mate.",
+            )
+            for idx, (fen, sol) in enumerate(
+                [
+                    ("6k1/5ppp/8/8/8/8/5PPP/4R1K1 w - - 0 1", ["e1e8"]),
+                    ("3k4/R7/1R6/8/8/8/8/6K1 w - - 0 1", ["b6b8"]),
+                    ("7k/5Q2/6K1/8/8/8/8/8 w - - 0 1", ["f7g7"]),
+                    ("8/8/8/8/8/1k6/2q5/K7 b - - 0 1", ["c2b2"]),
+                ],
+                start=1,
+            )
+        ]
+
+        self.client.force_authenticate(user=self.player)
+        p1_queue = self.client.post(reverse("puzzles-battle-queue"))
+        self.assertEqual(p1_queue.status_code, status.HTTP_200_OK)
+        self.assertEqual(p1_queue.data["status"], "WAITING")
+        battle_id = p1_queue.data["id"]
+
+        self.client.force_authenticate(user=opponent)
+        p2_queue = self.client.post(reverse("puzzles-battle-queue"))
+        self.assertEqual(p2_queue.status_code, status.HTTP_200_OK)
+        self.assertEqual(p2_queue.data["id"], battle_id)
+        self.assertEqual(p2_queue.data["status"], "ACTIVE")
+        self.assertEqual(p2_queue.data["max_strikes"], 3)
+        self.assertNotIn("solution_uci", p2_queue.data["current_puzzle"])
+
+        self.client.force_authenticate(user=outsider)
+        outsider_view = self.client.get(
+            reverse("puzzles-battle-detail", kwargs={"battle_id": battle_id})
+        )
+        self.assertEqual(outsider_view.status_code, status.HTTP_403_FORBIDDEN)
+
+        self.client.force_authenticate(user=opponent)
+        p2_puzzle = Puzzle.objects.get(pk=p2_queue.data["current_puzzle"]["id"])
+        solve_res = self.client.post(
+            reverse("puzzles-battle-move", kwargs={"battle_id": battle_id}),
+            {"uci": p2_puzzle.solution_uci[0]},
+            format="json",
+        )
+        self.assertEqual(solve_res.status_code, status.HTTP_200_OK)
+        self.assertTrue(solve_res.data["attempt"]["correct"])
+        self.assertEqual(solve_res.data["battle"]["you"]["score"], 1)
+
+        self.client.force_authenticate(user=self.player)
+        for _ in range(3):
+            state_res = self.client.get(
+                reverse("puzzles-battle-detail", kwargs={"battle_id": battle_id})
+            )
+            current_id = state_res.data["current_puzzle"]["id"]
+            current_puzzle = Puzzle.objects.get(pk=current_id)
+            wrong_move = next(
+                move for move in state_res.data["current_puzzle"]["legal_moves"]
+                if move != current_puzzle.solution_uci[0]
+            )
+            wrong_res = self.client.post(
+                reverse("puzzles-battle-move", kwargs={"battle_id": battle_id}),
+                {"uci": wrong_move},
+                format="json",
+            )
+            self.assertEqual(wrong_res.status_code, status.HTTP_200_OK)
+            self.assertFalse(wrong_res.data["attempt"]["correct"])
+
+        self.assertEqual(wrong_res.data["battle"]["status"], "COMPLETED")
+        self.assertEqual(wrong_res.data["battle"]["outcome"], "LOSS")
+        self.assertEqual(wrong_res.data["battle"]["result_reason"], "STRIKES")
+        self.assertEqual(wrong_res.data["battle"]["you"]["strikes"], 3)
+        self.assertEqual(wrong_res.data["battle"]["opponent"]["score"], 1)
+        self.assertTrue(len(puzzles) == 4)

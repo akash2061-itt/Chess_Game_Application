@@ -6,6 +6,7 @@ import chess
 import chess.engine
 from django.conf import settings
 
+from config.chess_constants import CENTER_SQUARES, PIECE_VALUES_CP as PIECE_VALUES
 from config.constants import (
     AI_ANALYSIS_DEPTH,
     AI_ANALYSIS_TIME_LIMIT_SECONDS,
@@ -28,16 +29,6 @@ from config.constants import (
 
 DIFFICULTY_CONFIG_MAP = {item["key"]: item for item in AI_DIFFICULTY_SETTINGS}
 
-PIECE_VALUES = {
-    chess.PAWN: 100,
-    chess.KNIGHT: 320,
-    chess.BISHOP: 330,
-    chess.ROOK: 500,
-    chess.QUEEN: 900,
-    chess.KING: 20000,
-}
-
-CENTER_SQUARES = (chess.E4, chess.D4, chess.E5, chess.D5)
 CHECK_BONUS_SCORE = 35
 CENTER_CONTROL_BONUS = 18
 CHECKMATE_SCORE = 100000

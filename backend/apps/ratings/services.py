@@ -167,6 +167,30 @@ class RatingService:
             _serialize_history_entry(entry)
             for entry in history_queryset[:RECENT_RATING_HISTORY_LIMIT]
         ]
+        completed_stats = _compute_completed_game_stats(user, category=normalized_category)
+        overall_stats = (
+            _compute_completed_game_stats(user, category=None)
+            if normalized_category
+            else completed_stats
+        )
+        from apps.social.models import Friendship
+        from .achievements import build_player_achievements
+
+        friend_count = Friendship.objects.filter(
+            Q(requester=user) | Q(addressee=user),
+            status=Friendship.Status.ACCEPTED,
+        ).count()
+        overall_peak, _ = _resolve_rating_bounds(
+            _history_queryset_for_player(user, None),
+            user.rating,
+        )
+        achievements = build_player_achievements(
+            total_games=overall_stats["total_games"],
+            wins=overall_stats["wins"],
+            peak_rating=overall_peak,
+            friend_count=friend_count,
+            trophy_count=user.trophies.count(),
+        )
         return {
             "user_id": user.id,
             "username": user.username,
@@ -179,7 +203,8 @@ class RatingService:
             },
             "peak_rating": peak_rating,
             "lowest_rating": lowest_rating,
-            **_compute_completed_game_stats(user, category=normalized_category),
+            **completed_stats,
+            "achievements": achievements,
             "recent_history": recent_entries,
         }
 

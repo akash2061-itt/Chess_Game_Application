@@ -1,319 +1,476 @@
 from typing import Sequence
 
 import chess
+from django.db.models import Q, Sum
+from rest_framework.exceptions import NotFound
 
-OPENING_ENTRIES = (
-    {
-        "eco": "A00",
-        "name": "Starting Position",
-        "moves": (),
-        "summary": "Control the center, develop knights and bishops, and castle early.",
-    },
-    {
-        "eco": "B00",
-        "name": "King's Pawn Opening",
-        "moves": ("e2e4",),
-        "summary": "Claims central space and opens lines for the bishop and queen.",
-    },
-    {
-        "eco": "C20",
-        "name": "King's Pawn Game",
-        "moves": ("e2e4", "e7e5"),
-        "summary": "Classical symmetrical battle for the center.",
-    },
-    {
-        "eco": "C40",
-        "name": "King's Knight Opening",
-        "moves": ("e2e4", "e7e5", "g1f3"),
-        "summary": "Develops a knight toward the center and attacks e5.",
-    },
-    {
-        "eco": "C42",
-        "name": "Petrov's Defense",
-        "moves": ("e2e4", "e7e5", "g1f3", "g8f6"),
-        "summary": "Solid symmetrical counterattack against White's e4 pawn.",
-    },
-    {
-        "eco": "C44",
-        "name": "King's Pawn: Two Knights",
-        "moves": ("e2e4", "e7e5", "g1f3", "b8c6"),
-        "summary": "Both sides develop knights naturally before choosing bishop squares.",
-    },
-    {
-        "eco": "C45",
-        "name": "Scotch Game",
-        "moves": ("e2e4", "e7e5", "g1f3", "b8c6", "d2d4"),
-        "summary": "Immediate central pawn break challenging Black's e5 pawn.",
-    },
-    {
-        "eco": "C50",
-        "name": "Italian Game",
-        "moves": ("e2e4", "e7e5", "g1f3", "b8c6", "f1c4"),
-        "summary": "Targets the sensitive f7 square and prepares fast kingside castling.",
-    },
-    {
-        "eco": "C53",
-        "name": "Italian Game: Giuoco Piano",
-        "moves": ("e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "f8c5"),
-        "summary": "Quiet game focusing on steady center buildup and piece coordination.",
-    },
-    {
-        "eco": "C55",
-        "name": "Italian Game: Two Knights Defense",
-        "moves": ("e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "g8f6"),
-        "summary": "Active counterattack on e4 leading to sharp tactical play.",
-    },
-    {
-        "eco": "C60",
-        "name": "Ruy Lopez",
-        "moves": ("e2e4", "e7e5", "g1f3", "b8c6", "f1b5"),
-        "summary": "Pressures Black's knight defending e5 for lasting positional edge.",
-    },
-    {
-        "eco": "C65",
-        "name": "Ruy Lopez: Berlin Defense",
-        "moves": ("e2e4", "e7e5", "g1f3", "b8c6", "f1b5", "g8f6"),
-        "summary": "Ultra-solid defense aiming for an early queen trade or endgame.",
-    },
-    {
-        "eco": "C70",
-        "name": "Ruy Lopez: Morphy Defense",
-        "moves": ("e2e4", "e7e5", "g1f3", "b8c6", "f1b5", "a7a6"),
-        "summary": "Tests the Spanish bishop immediately before completing development.",
-    },
-    {
-        "eco": "B20",
-        "name": "Sicilian Defense",
-        "moves": ("e2e4", "c7c5"),
-        "summary": "Asymmetrical fight for the d4 square and queenside counterplay.",
-    },
-    {
-        "eco": "B22",
-        "name": "Sicilian Defense: Alapin Variation",
-        "moves": ("e2e4", "c7c5", "c2c3"),
-        "summary": "Prepares d4 with a pawn to keep a strong central pawn duo.",
-    },
-    {
-        "eco": "B23",
-        "name": "Sicilian Defense: Closed Variation",
-        "moves": ("e2e4", "c7c5", "b1c3"),
-        "summary": "Avoids main open lines in favor of a gradual kingside attack.",
-    },
-    {
-        "eco": "B30",
-        "name": "Sicilian Defense: Open",
-        "moves": ("e2e4", "c7c5", "g1f3"),
-        "summary": "Prepares d2-d4 to open central files for active piece play.",
-    },
-    {
-        "eco": "B50",
-        "name": "Sicilian Defense: Classical Setup",
-        "moves": ("e2e4", "c7c5", "g1f3", "d7d6"),
-        "summary": "Controls e5 and keeps flexible options for Black's minor pieces.",
-    },
-    {
-        "eco": "B54",
-        "name": "Open Sicilian",
-        "moves": ("e2e4", "c7c5", "g1f3", "d7d6", "d2d4"),
-        "summary": "Opens the center immediately for sharp tactical battle.",
-    },
-    {
-        "eco": "B90",
-        "name": "Sicilian Defense: Najdorf",
-        "moves": ("e2e4", "c7c5", "g1f3", "d7d6", "d2d4", "c5d4", "f3d4", "g8f6", "b1c3", "a7a6"),
-        "summary": "Prevents Bb5 and prepares ...e5 or queenside expansion with ...b5.",
-    },
-    {
-        "eco": "C00",
-        "name": "French Defense",
-        "moves": ("e2e4", "e7e6"),
-        "summary": "Prepares a solid ...d5 challenge to White's e4 pawn.",
-    },
-    {
-        "eco": "C02",
-        "name": "French Defense: Advance Variation",
-        "moves": ("e2e4", "e7e6", "d2d4", "d7d5", "e4e5"),
-        "summary": "Gains kingside space while Black targets the d4 pawn chain.",
-    },
-    {
-        "eco": "C15",
-        "name": "French Defense: Winawer Variation",
-        "moves": ("e2e4", "e7e6", "d2d4", "d7d5", "b1c3", "f8b4"),
-        "summary": "Pins the c3 knight to create immediate imbalance.",
-    },
-    {
-        "eco": "B10",
-        "name": "Caro-Kann Defense",
-        "moves": ("e2e4", "c7c6"),
-        "summary": "Supports ...d5 without blocking the light-squared bishop.",
-    },
-    {
-        "eco": "B12",
-        "name": "Caro-Kann Defense: Advance",
-        "moves": ("e2e4", "c7c6", "d2d4", "d7d5", "e4e5"),
-        "summary": "Space advantage for White; Black develops the c8 bishop outside the chain.",
-    },
-    {
-        "eco": "B01",
-        "name": "Scandinavian Defense",
-        "moves": ("e2e4", "d7d5"),
-        "summary": "Immediate central pawn clash aiming to open lines quickly.",
-    },
-    {
-        "eco": "A40",
-        "name": "Queen's Pawn Opening",
-        "moves": ("d2d4",),
-        "summary": "Solid central claim with backed-up queen protection.",
-    },
-    {
-        "eco": "D00",
-        "name": "Queen's Pawn: Closed Game",
-        "moves": ("d2d4", "d7d5"),
-        "summary": "Balanced struggle for central dark squares.",
-    },
-    {
-        "eco": "D02",
-        "name": "London System",
-        "moves": ("d2d4", "d7d5", "c1f4"),
-        "summary": "Reliable pyramid pawn structure with active dark-squared bishop.",
-    },
-    {
-        "eco": "D06",
-        "name": "Queen's Gambit",
-        "moves": ("d2d4", "d7d5", "c2c4"),
-        "summary": "Offers a flank pawn to deflect Black's central d5 pawn.",
-    },
-    {
-        "eco": "D10",
-        "name": "Queen's Gambit: Slav Defense",
-        "moves": ("d2d4", "d7d5", "c2c4", "c7c6"),
-        "summary": "Supports d5 with a pawn while keeping the c8 bishop free.",
-    },
-    {
-        "eco": "D20",
-        "name": "Queen's Gambit Accepted",
-        "moves": ("d2d4", "d7d5", "c2c4", "d5c4"),
-        "summary": "Takes the c4 pawn and focuses on fast central piece activity.",
-    },
-    {
-        "eco": "D30",
-        "name": "Queen's Gambit Declined",
-        "moves": ("d2d4", "d7d5", "c2c4", "e7e6"),
-        "summary": "Solid classical defense reinforcing d5.",
-    },
-    {
-        "eco": "A45",
-        "name": "Indian Defense",
-        "moves": ("d2d4", "g8f6"),
-        "summary": "Flexible knight development controlling e4 and d5.",
-    },
-    {
-        "eco": "E60",
-        "name": "King's Indian Defense",
-        "moves": ("d2d4", "g8f6", "c2c4", "g7g6", "b1c3", "f8g7"),
-        "summary": "Hypermodern setup letting White build a center before striking back.",
-    },
-    {
-        "eco": "E20",
-        "name": "Nimzo-Indian Defense",
-        "moves": ("d2d4", "g8f6", "c2c4", "e7e6", "b1c3", "f8b4"),
-        "summary": "Pins the c3 knight to fight for control of e4.",
-    },
-    {
-        "eco": "A10",
-        "name": "English Opening",
-        "moves": ("c2c4",),
-        "summary": "Flank opening fighting for d5 from the side.",
-    },
-    {
-        "eco": "A20",
-        "name": "English Opening: Reversed Sicilian",
-        "moves": ("c2c4", "e7e5"),
-        "summary": "White plays a Sicilian structure with an extra tempo.",
-    },
-    {
-        "eco": "A04",
-        "name": "Reti Opening",
-        "moves": ("g1f3",),
-        "summary": "Flexible hypermodern opening controlling e5 and d4.",
-    },
+from config.chess_constants import CENTER_SQUARES, PIECE_NAMES as PIECE_LABELS
+
+from .external_openings import (
+    ExternalOpeningsImporter,
+    classify_opening_family,
+    classify_opening_level,
+    classify_opening_side,
+)
+from .models import Opening
+
+DEFAULT_OPENINGS_PAGE_SIZE = 24
+MAX_OPENINGS_PAGE_SIZE = 100
+
+STARTING_POSITION = {
+    "eco": "A00",
+    "name": "Starting Position",
+    "summary": "Control the center, develop knights and bishops, and castle early.",
+}
+
+FALLBACK_OPENINGS = (
+    ("B00", "King's Pawn Opening", ("e2e4",)),
+    ("C20", "King's Pawn Game", ("e2e4", "e7e5")),
+    ("C44", "King's Pawn: Two Knights", ("e2e4", "e7e5", "g1f3", "b8c6")),
+    ("C50", "Italian Game", ("e2e4", "e7e5", "g1f3", "b8c6", "f1c4")),
+    ("C60", "Ruy Lopez", ("e2e4", "e7e5", "g1f3", "b8c6", "f1b5")),
+    ("B20", "Sicilian Defense", ("e2e4", "c7c5")),
+    ("C00", "French Defense", ("e2e4", "e7e6")),
+    ("B10", "Caro-Kann Defense", ("e2e4", "c7c6")),
+    ("A40", "Queen's Pawn Opening", ("d2d4",)),
+    ("D06", "Queen's Gambit", ("d2d4", "d7d5", "c2c4")),
 )
 
-OPENINGS_BY_MOVES = {entry["moves"]: entry for entry in OPENING_ENTRIES}
+OPENING_ENTRIES = tuple(
+    {"eco": eco, "name": name, "moves": moves}
+    for eco, name, moves in FALLBACK_OPENINGS
+)
 
 
 def _replay_board(move_history_uci: Sequence[str]) -> chess.Board:
     board = chess.Board()
     for uci_move in move_history_uci:
-        parsed_move = chess.Move.from_uci(uci_move.strip().lower())
+        try:
+            parsed_move = chess.Move.from_uci(uci_move.strip().lower())
+        except ValueError:
+            break
         if parsed_move not in board.legal_moves:
             break
         board.push(parsed_move)
     return board
 
 
-def is_book_move(move_history_uci_before: Sequence[str], candidate_uci: str) -> bool:
-    normalized = tuple(move.strip().lower() for move in move_history_uci_before)
-    next_sequence = (*normalized, candidate_uci.strip().lower())
-    return next_sequence in OPENINGS_BY_MOVES
+def _build_dynamic_summary(name: str, family: str, side: str, ply_count: int) -> str:
+    return f"{family} opening line ({ply_count} plies) studied primarily for {side.title()}: {name}."
 
 
-def identify_opening(move_history_uci: Sequence[str]) -> dict:
-    normalized = tuple(move.strip().lower() for move in move_history_uci)
-    matched_entry = OPENINGS_BY_MOVES[()]
-    for prefix_length in range(len(normalized), 0, -1):
-        prefix = normalized[:prefix_length]
-        if prefix in OPENINGS_BY_MOVES:
-            matched_entry = OPENINGS_BY_MOVES[prefix]
-            break
+def _build_coach_note_for_move(
+    board_before: chess.Board,
+    move: chess.Move,
+    san: str,
+    *,
+    is_final_step: bool,
+    opening_name: str,
+    opening_summary: str,
+) -> str:
+    side = "White" if board_before.turn == chess.WHITE else "Black"
+    piece = board_before.piece_at(move.from_square)
+    piece_label = PIECE_LABELS.get(piece.piece_type, "piece") if piece else "piece"
+    is_capture = board_before.is_capture(move)
 
-    is_exact_book_position = normalized in OPENINGS_BY_MOVES
+    board_after = board_before.copy()
+    board_after.push(move)
+
+    reasons: list[str] = []
+    if board_before.is_castling(move):
+        reasons.append(f"{side} castles to tuck the king away safely and activate the rook.")
+    elif is_capture:
+        captured = board_before.piece_at(move.to_square)
+        captured_label = PIECE_LABELS.get(captured.piece_type, "pawn") if captured else "pawn"
+        reasons.append(
+            f"{side} plays {san}, capturing the {captured_label} to reshape the center and open lines."
+        )
+    elif piece and piece.piece_type == chess.PAWN:
+        if move.to_square in CENTER_SQUARES:
+            reasons.append(
+                f"{side} stakes a direct claim in the center with {san} and opens diagonals for piece development."
+            )
+        elif chess.square_file(move.to_square) in (1, 6) and chess.square_rank(move.to_square) in (2, 5):
+            reasons.append(
+                f"{side} prepares a fianchetto with {san} so the bishop can slice across the long diagonal."
+            )
+        else:
+            reasons.append(
+                f"{side} plays {san} to support central pawn tension and control key squares."
+            )
+    elif piece and piece.piece_type in (chess.KNIGHT, chess.BISHOP):
+        attacked_enemies = [
+            sq
+            for sq in board_after.attacks(move.to_square)
+            if (target := board_after.piece_at(sq)) is not None and target.color != board_before.turn
+        ]
+        if move.to_square in (chess.F7, chess.C4, chess.B5, chess.F2, chess.C5, chess.B4):
+            reasons.append(
+                f"{side} develops the {piece_label} actively with {san}, pressuring sensitive opening squares."
+            )
+        elif attacked_enemies:
+            reasons.append(
+                f"{side} develops the {piece_label} with {san}, bringing a new piece into play while creating threats."
+            )
+        else:
+            reasons.append(
+                f"{side} develops the {piece_label} toward the center with {san} to speed up castling."
+            )
+    else:
+        reasons.append(f"{side} plays {san}, improving {piece_label} coordination.")
+
+    if board_after.is_check():
+        reasons.append("This gives check and forces an immediate reply.")
+
+    center_controlled = sum(
+        1 for sq in CENTER_SQUARES if board_after.is_attacked_by(board_before.turn, sq)
+    )
+    if center_controlled >= 2 and not is_final_step:
+        reasons.append(f"{side} now eyes {center_controlled} of the 4 key central squares.")
+
+    if is_final_step:
+        reasons.append(f"This reaches {opening_name}: {opening_summary}")
+
+    return " ".join(reasons)
+
+
+def _build_move_steps(
+    moves_uci: Sequence[str],
+    *,
+    opening_name: str,
+    opening_summary: str,
+) -> list[dict]:
+    board = chess.Board()
+    steps: list[dict] = []
+    total = len(moves_uci)
+    for index, uci_move in enumerate(moves_uci):
+        parsed_move = chess.Move.from_uci(uci_move)
+        san = board.san(parsed_move)
+        color = "WHITE" if board.turn == chess.WHITE else "BLACK"
+        move_number = board.fullmove_number
+        coach_note = _build_coach_note_for_move(
+            board,
+            parsed_move,
+            san,
+            is_final_step=index == total - 1,
+            opening_name=opening_name,
+            opening_summary=opening_summary,
+        )
+        board.push(parsed_move)
+        steps.append(
+            {
+                "ply": index + 1,
+                "move_number": move_number,
+                "color": color,
+                "uci": uci_move,
+                "san": san,
+                "fen_after": board.fen(),
+                "coach_note": coach_note,
+            }
+        )
+    return steps
+
+
+def _fallback_records() -> list[dict]:
+    records: list[dict] = []
+    for index, (eco, name, moves) in enumerate(FALLBACK_OPENINGS, start=1):
+        board = chess.Board()
+        moves_san = []
+        for uci in moves:
+            parsed = chess.Move.from_uci(uci)
+            moves_san.append(board.san(parsed))
+            board.push(parsed)
+        family = classify_opening_family(moves)
+        side = classify_opening_side(name, len(moves))
+        level = classify_opening_level(len(moves))
+        records.append(
+            {
+                "id": -index,
+                "eco": eco,
+                "name": name,
+                "moves_key": " ".join(moves),
+                "moves": list(moves),
+                "moves_san": moves_san,
+                "fen": board.fen(),
+                "ply_count": len(moves),
+                "family": family,
+                "side": side,
+                "level": level,
+                "source": "FALLBACK",
+                "summary": _build_dynamic_summary(name, family, side, len(moves)),
+            }
+        )
+    return records
+
+
+def _serialize_opening_model(opening: Opening) -> dict:
+    return {
+        "id": opening.id,
+        "eco": opening.eco,
+        "name": opening.name,
+        "moves_key": opening.moves_key,
+        "moves": opening.moves_uci,
+        "moves_san": opening.moves_san,
+        "fen": opening.fen,
+        "ply_count": opening.ply_count,
+        "family": opening.family,
+        "side": opening.side,
+        "level": opening.level,
+        "source": opening.source,
+        "summary": _build_dynamic_summary(
+            opening.name,
+            opening.family,
+            opening.side,
+            opening.ply_count,
+        ),
+    }
+
+
+def ensure_openings_loaded() -> bool:
+    if Opening.objects.exists():
+        return True
+    result = ExternalOpeningsImporter().sync_openings()
+    return result["total"] > 0
+
+
+def sync_openings_from_external() -> dict:
+    return ExternalOpeningsImporter().sync_openings()
+
+
+def _find_child_moves_db(normalized: tuple[str, ...]) -> list[dict]:
     board = _replay_board(normalized)
-    book_moves = []
-    seen_next_uci = set()
+    target_ply = len(normalized) + 1
+    queryset = Opening.objects.filter(ply_count=target_ply)
+    if normalized:
+        prefix_key = " ".join(normalized) + " "
+        queryset = queryset.filter(moves_key__startswith=prefix_key)
+    continuations: list[dict] = []
+    seen = set()
+    for candidate in queryset.order_by("eco", "name")[:40]:
+        next_uci = candidate.moves_uci[-1] if candidate.moves_uci else ""
+        if not next_uci or next_uci in seen:
+            continue
+        try:
+            parsed = chess.Move.from_uci(next_uci)
+        except ValueError:
+            continue
+        if parsed not in board.legal_moves:
+            continue
+        seen.add(next_uci)
+        continuations.append(
+            {
+                "id": candidate.id,
+                "uci": next_uci,
+                "san": board.san(parsed),
+                "opening_name": candidate.name,
+                "eco": candidate.eco,
+            }
+        )
+    return continuations
 
-    for entry in OPENING_ENTRIES:
-        entry_moves = entry["moves"]
+
+def _find_child_moves_fallback(normalized: tuple[str, ...]) -> list[dict]:
+    board = _replay_board(normalized)
+    continuations: list[dict] = []
+    seen = set()
+    for entry in _fallback_records():
+        entry_moves = tuple(entry["moves"])
         if len(entry_moves) != len(normalized) + 1:
             continue
         if entry_moves[: len(normalized)] != normalized:
             continue
         next_uci = entry_moves[-1]
-        if next_uci in seen_next_uci:
+        if next_uci in seen:
             continue
-        try:
-            parsed_move = chess.Move.from_uci(next_uci)
-        except ValueError:
+        parsed = chess.Move.from_uci(next_uci)
+        if parsed not in board.legal_moves:
             continue
-        if parsed_move not in board.legal_moves:
-            continue
-        seen_next_uci.add(next_uci)
-        book_moves.append(
+        seen.add(next_uci)
+        continuations.append(
             {
+                "id": entry["id"],
                 "uci": next_uci,
-                "san": board.san(parsed_move),
+                "san": board.san(parsed),
                 "opening_name": entry["name"],
                 "eco": entry["eco"],
             }
         )
+    return continuations
 
+
+def is_book_move(move_history_uci_before: Sequence[str], candidate_uci: str) -> bool:
+    normalized = tuple(move.strip().lower() for move in move_history_uci_before)
+    next_key = " ".join((*normalized, candidate_uci.strip().lower()))
+    if Opening.objects.exists():
+        return Opening.objects.filter(moves_key=next_key).exists()
+    return any(entry["moves_key"] == next_key for entry in _fallback_records())
+
+
+def identify_opening(move_history_uci: Sequence[str]) -> dict:
+    normalized = tuple(move.strip().lower() for move in move_history_uci)
+    if Opening.objects.exists():
+        prefix_keys = [" ".join(normalized[:length]) for length in range(len(normalized), 0, -1)]
+        matches = {
+            item.moves_key: item
+            for item in Opening.objects.filter(moves_key__in=prefix_keys)
+        }
+        matched = None
+        for key in prefix_keys:
+            if key in matches:
+                matched = matches[key]
+                break
+        exact_key = " ".join(normalized)
+        is_exact = bool(normalized) and exact_key in matches
+        book_moves = _find_child_moves_db(normalized)
+        if matched is not None:
+            return {
+                "eco": matched.eco,
+                "name": matched.name,
+                "summary": _build_dynamic_summary(
+                    matched.name,
+                    matched.family,
+                    matched.side,
+                    matched.ply_count,
+                ),
+                "is_book_position": is_exact,
+                "book_moves": book_moves,
+            }
+        return {
+            **STARTING_POSITION,
+            "is_book_position": len(normalized) == 0,
+            "book_moves": book_moves,
+        }
+
+    records_by_key = {entry["moves_key"]: entry for entry in _fallback_records()}
+    matched_entry = None
+    for length in range(len(normalized), 0, -1):
+        key = " ".join(normalized[:length])
+        if key in records_by_key:
+            matched_entry = records_by_key[key]
+            break
+    is_exact = len(normalized) == 0 or (" ".join(normalized) in records_by_key)
+    base = matched_entry or STARTING_POSITION
     return {
-        "eco": matched_entry["eco"],
-        "name": matched_entry["name"],
-        "summary": matched_entry["summary"],
-        "is_book_position": is_exact_book_position,
-        "book_moves": book_moves,
+        "eco": base["eco"],
+        "name": base["name"],
+        "summary": base["summary"],
+        "is_book_position": is_exact,
+        "book_moves": _find_child_moves_fallback(normalized),
     }
 
 
-def list_openings_library() -> list[dict]:
-    return [
-        {
-            "eco": entry["eco"],
-            "name": entry["name"],
-            "summary": entry["summary"],
-            "moves": list(entry["moves"]),
+def _enrich_opening_detail(record: dict, *, use_db: bool) -> dict:
+    moves_tuple = tuple(record["moves"])
+    steps = _build_move_steps(
+        moves_tuple,
+        opening_name=record["name"],
+        opening_summary=record["summary"],
+    )
+    child_moves = (
+        _find_child_moves_db(moves_tuple)
+        if use_db
+        else _find_child_moves_fallback(moves_tuple)
+    )
+    return {
+        **record,
+        "move_steps": steps,
+        "child_moves": child_moves,
+        "coach_intro": (
+            f"{record['name']} ({record['eco']}) is a {record['level'].lower()} "
+            f"{record['family']} line typically studied for {record['side'].title()}. "
+            f"{record['summary']}"
+        ),
+        "is_book_position": True,
+    }
+
+
+def get_opening_detail(opening_id: int) -> dict:
+    if opening_id < 0:
+        for entry in _fallback_records():
+            if entry["id"] == opening_id:
+                return _enrich_opening_detail(entry, use_db=False)
+        raise NotFound("Opening not found.")
+    try:
+        opening = Opening.objects.get(pk=opening_id)
+    except Opening.DoesNotExist:
+        raise NotFound("Opening not found.")
+    return _enrich_opening_detail(_serialize_opening_model(opening), use_db=True)
+
+
+def list_openings_library(
+    *,
+    query: str = "",
+    side: str = "",
+    level: str = "",
+    family: str = "",
+    limit: int = DEFAULT_OPENINGS_PAGE_SIZE,
+    offset: int = 0,
+) -> dict:
+    bounded_limit = max(1, min(int(limit), MAX_OPENINGS_PAGE_SIZE))
+    bounded_offset = max(0, int(offset))
+
+    if ensure_openings_loaded():
+        base_qs = Opening.objects.all()
+        total_archive_count = base_qs.count()
+        total_book_plies = base_qs.aggregate(total=Sum("ply_count"))["total"] or 0
+        filtered = base_qs
+        normalized_side = side.strip().upper()
+        if normalized_side in ("WHITE", "BLACK"):
+            filtered = filtered.filter(side=normalized_side)
+        if level.strip() and level.strip().upper() != "ALL":
+            filtered = filtered.filter(level__iexact=level.strip())
+        if family.strip() and family.strip().upper() != "ALL":
+            filtered = filtered.filter(family__iexact=family.strip())
+        cleaned_query = query.strip()
+        if cleaned_query:
+            filtered = filtered.filter(
+                Q(name__icontains=cleaned_query)
+                | Q(eco__icontains=cleaned_query)
+                | Q(pgn__icontains=cleaned_query)
+            )
+        matching_count = filtered.count()
+        page_items = [
+            _serialize_opening_model(item)
+            for item in filtered[bounded_offset : bounded_offset + bounded_limit]
+        ]
+        return {
+            "openings": page_items,
+            "total_count": matching_count,
+            "archive_count": total_archive_count,
+            "total_book_plies": total_book_plies,
+            "limit": bounded_limit,
+            "offset": bounded_offset,
+            "has_more": bounded_offset + len(page_items) < matching_count,
+            "source": "LICHESS_ECO",
         }
-        for entry in OPENING_ENTRIES
-        if len(entry["moves"]) > 0
-    ]
+
+    records = _fallback_records()
+    total_archive_count = len(records)
+    total_book_plies = sum(item["ply_count"] for item in records)
+    filtered_list = records
+    if side.strip().upper() in ("WHITE", "BLACK"):
+        filtered_list = [item for item in filtered_list if item["side"] == side.strip().upper()]
+    if level.strip() and level.strip().upper() != "ALL":
+        filtered_list = [item for item in filtered_list if item["level"].lower() == level.strip().lower()]
+    if family.strip() and family.strip().upper() != "ALL":
+        filtered_list = [item for item in filtered_list if item["family"].lower() == family.strip().lower()]
+    cleaned_query = query.strip().lower()
+    if cleaned_query:
+        filtered_list = [
+            item
+            for item in filtered_list
+            if cleaned_query in item["name"].lower()
+            or cleaned_query in item["eco"].lower()
+            or cleaned_query in " ".join(item["moves_san"]).lower()
+        ]
+    page_items = filtered_list[bounded_offset : bounded_offset + bounded_limit]
+    return {
+        "openings": page_items,
+        "total_count": len(filtered_list),
+        "archive_count": total_archive_count,
+        "total_book_plies": total_book_plies,
+        "limit": bounded_limit,
+        "offset": bounded_offset,
+        "has_more": bounded_offset + len(page_items) < len(filtered_list),
+        "source": "FALLBACK",
+    }
