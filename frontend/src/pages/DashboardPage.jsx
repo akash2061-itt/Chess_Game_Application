@@ -106,6 +106,16 @@ export default function DashboardPage() {
         </div>
 
         <div className="card">
+          <h3>Tournaments</h3>
+          <p className="muted">
+            Compete in Arena, Swiss, Knockout, and Round Robin tournaments with live standings and pairings.
+          </p>
+          <Link to={ROUTES.TOURNAMENTS} className="btn btn-secondary">
+            Open Tournaments
+          </Link>
+        </div>
+
+        <div className="card">
           <h3>Ratings & Leaderboard</h3>
           <p className="muted">
             View global, weekly, and monthly Elo rankings (K = 32) and track your personal statistics.

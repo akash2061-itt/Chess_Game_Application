@@ -106,6 +106,10 @@ MAX_FEN_LENGTH = 128
 PGN_DATE_FORMAT = "%Y.%m.%d"
 
 PUZZLE_HISTORY_LIMIT = 20
+PUZZLE_DAILY_GOAL = 3
+PUZZLE_SOLVE_POINTS = 40
+PUZZLE_DAILY_BONUS_POINTS = 60
+PUZZLE_RUSH_LEADERBOARD_LIMIT = 15
 PUZZLE_INVALID_FORMAT_MESSAGE = "Invalid move format. Use UCI notation such as e1e8."
 PUZZLE_ILLEGAL_MOVE_MESSAGE = "That move is not legal in this puzzle position."
 PUZZLE_CORRECT_MESSAGE = "Correct! Well played."
@@ -119,6 +123,32 @@ LEADERBOARD_MONTHLY_DAYS = 30
 LEADERBOARD_DEFAULT_LIMIT = 50
 RECENT_RATING_HISTORY_LIMIT = 20
 PUBLIC_RATING_HISTORY_LIMIT = 10
+
+TIME_CONTROL_BULLET = "BULLET"
+TIME_CONTROL_BLITZ = "BLITZ"
+TIME_CONTROL_RAPID = "RAPID"
+TIME_CONTROL_CLASSICAL = "CLASSICAL"
+
+TIME_CONTROL_CATEGORIES = (
+    TIME_CONTROL_BULLET,
+    TIME_CONTROL_BLITZ,
+    TIME_CONTROL_RAPID,
+    TIME_CONTROL_CLASSICAL,
+)
+
+TIME_CONTROL_CHOICES = (
+    (TIME_CONTROL_BULLET, "Bullet"),
+    (TIME_CONTROL_BLITZ, "Blitz"),
+    (TIME_CONTROL_RAPID, "Rapid"),
+    (TIME_CONTROL_CLASSICAL, "Classical"),
+)
+
+RATING_FIELD_BY_CATEGORY = {
+    TIME_CONTROL_BULLET: "rating_bullet",
+    TIME_CONTROL_BLITZ: "rating_blitz",
+    TIME_CONTROL_RAPID: "rating_rapid",
+    TIME_CONTROL_CLASSICAL: "rating_classical",
+}
 
 MIN_USERNAME_LENGTH = 3
 MAX_USERNAME_LENGTH = 50
@@ -151,6 +181,8 @@ BLITZ_MAX_ESTIMATED_SECONDS = 599
 RAPID_MAX_ESTIMATED_SECONDS = 1799
 
 DEFAULT_RECONNECT_TIMEOUT_SECONDS = 60
+WAITING_ROOM_TIMEOUT_MINUTES = 15
+ACTIVE_AI_GAME_TIMEOUT_MINUTES = 60
 MAX_WEBSOCKET_MESSAGE_BYTES = 4096
 
 WS_CLOSE_UNAUTHORIZED = 4401
@@ -198,6 +230,16 @@ CHAT_MESSAGE_HISTORY_LIMIT = 100
 MAX_CHAT_MESSAGE_LENGTH = 500
 QUICK_CHAT_REACTIONS = ("👏", "🤝", "🔥", "😮", "GG", "GLHF")
 
+TOURNAMENT_MIN_PLAYERS = 2
+TOURNAMENT_DEFAULT_MAX_PLAYERS = 16
+TOURNAMENT_MAX_PLAYERS_LIMIT = 128
+TOURNAMENT_DEFAULT_ROUNDS = 3
+TOURNAMENT_MAX_ROUNDS_LIMIT = 20
+TOURNAMENT_DEFAULT_DURATION_MINUTES = 30
+TOURNAMENT_WIN_POINTS = "1.0"
+TOURNAMENT_DRAW_POINTS = "0.5"
+TOURNAMENT_LOSS_POINTS = "0.0"
+
 API_ROUTES = {
     "HEALTH": "health",
     "AUTH_REGISTER": "auth/register",
@@ -235,9 +277,13 @@ API_ROUTES = {
     "AI_GAMES_MOVE": "ai/games/<uuid:game_id>/move",
     "AI_GAMES_RESIGN": "ai/games/<uuid:game_id>/resign",
     "GAMES_REVIEW": "games/<uuid:game_id>/review",
+    "PUZZLES_LIST": "puzzles",
+    "PUZZLES_GENERATE": "puzzles/generate",
     "PUZZLES_DAILY": "puzzles/daily",
     "PUZZLES_ATTEMPT": "puzzles/<int:puzzle_id>/attempts",
     "PUZZLES_HISTORY": "puzzles/history",
+    "PUZZLES_RUSH": "puzzles/rush",
+    "PUZZLES_RUSH_RUNS": "puzzles/rush/runs",
     "LEARNING_OPENINGS": "learning/openings",
     "PLAYERS_SEARCH": "players",
     "PLAYER_PROFILE": "players/<int:player_id>/profile",
@@ -253,6 +299,14 @@ API_ROUTES = {
     "NOTIFICATIONS_LIST": "notifications",
     "NOTIFICATION_READ": "notifications/<int:notification_id>/read",
     "NOTIFICATIONS_READ_ALL": "notifications/read-all",
+    "TOURNAMENTS_LIST_CREATE": "tournaments",
+    "TOURNAMENT_DETAIL": "tournaments/<int:tournament_id>",
+    "TOURNAMENT_REGISTER": "tournaments/<int:tournament_id>/register",
+    "TOURNAMENT_START": "tournaments/<int:tournament_id>/start",
+    "TOURNAMENT_STANDINGS": "tournaments/<int:tournament_id>/standings",
+    "TOURNAMENT_CURRENT_ROUND": "tournaments/<int:tournament_id>/rounds/current",
+    "TOURNAMENT_PAIRING_RESULT": "tournaments/<int:tournament_id>/pairings/<int:pairing_id>/result",
+    "TOURNAMENT_MESSAGES": "tournaments/<int:tournament_id>/messages",
 }
 
 URL_NAMES = {
@@ -292,9 +346,13 @@ URL_NAMES = {
     "AI_GAMES_MOVE": "ai-games-move",
     "AI_GAMES_RESIGN": "ai-games-resign",
     "GAMES_REVIEW": "games-review",
+    "PUZZLES_LIST": "puzzles-list",
+    "PUZZLES_GENERATE": "puzzles-generate",
     "PUZZLES_DAILY": "puzzles-daily",
     "PUZZLES_ATTEMPT": "puzzles-attempt",
     "PUZZLES_HISTORY": "puzzles-history",
+    "PUZZLES_RUSH": "puzzles-rush",
+    "PUZZLES_RUSH_RUNS": "puzzles-rush-runs",
     "LEARNING_OPENINGS": "learning-openings",
     "PLAYERS_SEARCH": "players-search",
     "PLAYER_PROFILE": "player-profile",
@@ -310,4 +368,12 @@ URL_NAMES = {
     "NOTIFICATIONS_LIST": "notifications-list",
     "NOTIFICATION_READ": "notification-read",
     "NOTIFICATIONS_READ_ALL": "notifications-read-all",
+    "TOURNAMENTS_LIST_CREATE": "tournaments-list-create",
+    "TOURNAMENT_DETAIL": "tournament-detail",
+    "TOURNAMENT_REGISTER": "tournament-register",
+    "TOURNAMENT_START": "tournament-start",
+    "TOURNAMENT_STANDINGS": "tournament-standings",
+    "TOURNAMENT_CURRENT_ROUND": "tournament-current-round",
+    "TOURNAMENT_PAIRING_RESULT": "tournament-pairing-result",
+    "TOURNAMENT_MESSAGES": "tournament-messages",
 }

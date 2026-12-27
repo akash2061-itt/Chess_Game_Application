@@ -17,6 +17,8 @@ import PlayAIPage from './pages/PlayAIPage'
 import PlayLobbyPage from './pages/PlayLobbyPage'
 import PlayerProfilePage from './pages/PlayerProfilePage'
 import ProfilePage from './pages/ProfilePage'
+import TournamentDetailPage from './pages/TournamentDetailPage'
+import TournamentsPage from './pages/TournamentsPage'
 
 function HomeRoute() {
   const { user, isGuest } = useAuth()
@@ -45,6 +47,8 @@ function ApplicationRoutes() {
         <Route path={ROUTES.PUZZLES} element={<DailyPuzzlePage />} />
         <Route path={ROUTES.LOCAL} element={<LocalGamePage />} />
         <Route path={ROUTES.LEADERBOARD} element={<LeaderboardPage />} />
+        <Route path={ROUTES.TOURNAMENTS} element={<TournamentsPage />} />
+        <Route path={ROUTES.TOURNAMENT_DETAIL} element={<TournamentDetailPage />} />
         <Route path={ROUTES.PLAYER_PROFILE} element={<PlayerProfilePage />} />
         <Route path={ROUTES.GAME_REPLAY} element={<GameReplayPage />} />
         {PROTECTED_PAGES.map((page) => (

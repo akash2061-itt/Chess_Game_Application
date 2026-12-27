@@ -48,6 +48,7 @@ INSTALLED_APPS = [
     "apps.notifications",
     "apps.social",
     "apps.chat",
+    "apps.tournaments",
 ]
 
 MIDDLEWARE = [
