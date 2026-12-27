@@ -6,10 +6,48 @@ from rest_framework.views import APIView
 from apps.accounts.permissions import IsActivePlayer
 
 from .openings import identify_opening, list_openings_library
-from .serializers import SubmitPuzzleAttemptSerializer
+from .serializers import CreatePuzzleRushRunSerializer, SubmitPuzzleAttemptSerializer
 from .services import PuzzleService
 
 puzzle_service = PuzzleService()
+
+
+class PuzzleGenerateView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        requesting_user = request.user if request.user and request.user.is_authenticated else None
+        count = request.data.get("count", 10)
+        difficulty = request.data.get("difficulty")
+        theme = request.data.get("theme")
+        include_games = bool(request.data.get("include_games", True))
+        try:
+            parsed_count = int(count)
+        except (TypeError, ValueError):
+            parsed_count = 10
+        payload = puzzle_service.generate_puzzles(
+            user=requesting_user,
+            count=parsed_count,
+            difficulty=difficulty,
+            theme=theme,
+            include_games=include_games,
+        )
+        return Response(payload, status=status.HTTP_201_CREATED)
+
+
+class PuzzleListView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        requesting_user = request.user if request.user and request.user.is_authenticated else None
+        difficulty = request.query_params.get("difficulty")
+        theme = request.query_params.get("theme")
+        payload = puzzle_service.list_puzzles(
+            user=requesting_user,
+            difficulty=difficulty,
+            theme=theme,
+        )
+        return Response(payload, status=status.HTTP_200_OK)
 
 
 class DailyPuzzleView(APIView):
@@ -31,10 +69,12 @@ class SubmitPuzzleAttemptView(APIView):
             serializer.validated_data["uci"]
         ]
         requesting_user = request.user if request.user and request.user.is_authenticated else None
+        is_daily = bool(serializer.validated_data.get("is_daily", False))
         result = puzzle_service.submit_attempt(
             puzzle_id=puzzle_id,
             submitted_moves=submitted_moves,
             user=requesting_user,
+            is_daily=is_daily,
         )
         return Response(result, status=status.HTTP_200_OK)
 
@@ -45,6 +85,31 @@ class PuzzleHistoryView(APIView):
     def get(self, request):
         history = puzzle_service.get_user_puzzle_history(request.user)
         return Response(history, status=status.HTTP_200_OK)
+
+
+class PuzzleRushSummaryView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        mode = request.query_params.get("mode", "5MIN")
+        requesting_user = request.user if request.user and request.user.is_authenticated else None
+        payload = puzzle_service.get_rush_summary(mode=mode, user=requesting_user)
+        return Response(payload, status=status.HTTP_200_OK)
+
+
+class PuzzleRushRunsView(APIView):
+    permission_classes = [IsActivePlayer]
+
+    def post(self, request):
+        serializer = CreatePuzzleRushRunSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        payload = puzzle_service.record_rush_run(
+            user=request.user,
+            mode=serializer.validated_data["mode"],
+            score=serializer.validated_data["score"],
+            strikes=serializer.validated_data["strikes"],
+        )
+        return Response(payload, status=status.HTTP_201_CREATED)
 
 
 class OpeningsLibraryView(APIView):

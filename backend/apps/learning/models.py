@@ -53,3 +53,31 @@ class PuzzleAttempt(models.Model):
 
     def __str__(self) -> str:
         return f"Attempt #{self.id}: user={self.player_id} puzzle={self.puzzle_id} ({self.is_correct})"
+
+
+class PuzzleRushRun(models.Model):
+    class Mode(models.TextChoices):
+        THREE_MIN = "3MIN", "3 min"
+        FIVE_MIN = "5MIN", "5 min"
+        SURVIVAL = "SURVIVAL", "Survival"
+
+    player = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="puzzle_rush_runs",
+    )
+    mode = models.CharField(max_length=16, choices=Mode.choices, default=Mode.FIVE_MIN)
+    score = models.IntegerField(default=0)
+    strikes = models.IntegerField(default=0)
+    played_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "puzzle_rush_runs"
+        ordering = ["-score", "-played_at"]
+        indexes = [
+            models.Index(fields=["mode", "-score"], name="idx_rush_mode_score"),
+            models.Index(fields=["player", "mode", "played_at"], name="idx_rush_player_mode"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Rush #{self.id}: user={self.player_id} {self.mode} score={self.score}"
