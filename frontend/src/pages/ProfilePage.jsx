@@ -63,9 +63,9 @@ export default function ProfilePage() {
 
         <form onSubmit={handleProfileSave}>
           <div className="form-group">
-            <label htmlFor="prof-username">Username</label>
+            <label htmlFor="profile-username">Username</label>
             <input
-              id="prof-username"
+              id="profile-username"
               value={username}
               onChange={(event) => setUsername(event.target.value)}
               required
@@ -73,18 +73,18 @@ export default function ProfilePage() {
             />
           </div>
           <div className="form-group">
-            <label htmlFor="prof-country">Country</label>
+            <label htmlFor="profile-country">Country</label>
             <input
-              id="prof-country"
+              id="profile-country"
               value={country}
               onChange={(event) => setCountry(event.target.value)}
               placeholder="e.g. India, US"
             />
           </div>
           <div className="form-group">
-            <label htmlFor="prof-avatar">Avatar URL</label>
+            <label htmlFor="profile-avatar">Avatar URL</label>
             <input
-              id="prof-avatar"
+              id="profile-avatar"
               type="url"
               value={avatarUrl}
               onChange={(event) => setAvatarUrl(event.target.value)}
@@ -92,9 +92,9 @@ export default function ProfilePage() {
             />
           </div>
           <div className="form-group">
-            <label htmlFor="prof-bio">Bio</label>
+            <label htmlFor="profile-bio">Bio</label>
             <textarea
-              id="prof-bio"
+              id="profile-bio"
               rows={3}
               value={bio}
               onChange={(event) => setBio(event.target.value)}
@@ -114,9 +114,9 @@ export default function ProfilePage() {
 
         <form onSubmit={handlePasswordSave}>
           <div className="form-group">
-            <label htmlFor="curr-pw">Current Password</label>
+            <label htmlFor="current-password">Current Password</label>
             <input
-              id="curr-pw"
+              id="current-password"
               type="password"
               required
               value={currentPassword}
@@ -124,9 +124,9 @@ export default function ProfilePage() {
             />
           </div>
           <div className="form-group">
-            <label htmlFor="new-pw">New Password</label>
+            <label htmlFor="new-password">New Password</label>
             <input
-              id="new-pw"
+              id="new-password"
               type="password"
               required
               minLength={8}

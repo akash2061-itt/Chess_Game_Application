@@ -51,6 +51,30 @@ export default function DashboardPage() {
         </div>
 
         <div className="card">
+          <h3>Match History & Replay</h3>
+          <p className="muted">
+            {user
+              ? 'Review completed matches move by move, export PGN files, and copy shareable links.'
+              : 'Registered players only. Sign up to save match history and PGN exports.'}
+          </p>
+          {user && (
+            <Link to={ROUTES.HISTORY} className="btn btn-secondary">
+              Open History
+            </Link>
+          )}
+        </div>
+
+        <div className="card">
+          <h3>Ratings & Leaderboard</h3>
+          <p className="muted">
+            View global, weekly, and monthly Elo rankings (K = 32) and track your personal statistics.
+          </p>
+          <Link to={ROUTES.LEADERBOARD} className="btn btn-secondary">
+            View Leaderboard
+          </Link>
+        </div>
+
+        <div className="card">
           <h3>Profile & Account</h3>
           <p className="muted">
             {user

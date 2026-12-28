@@ -1,3 +1,4 @@
+from django.http import HttpResponse
 from rest_framework import status
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
@@ -160,3 +161,37 @@ class CheckGameTimeoutView(APIView):
         if did_end:
             broadcast_game_state(str(game.id), state_payload)
         return Response(state_payload, status=status.HTTP_200_OK)
+
+
+class MyGamesHistoryView(APIView):
+    permission_classes = [IsActivePlayer]
+
+    def get(self, request):
+        history_rows = game_service.list_completed_games_for_user(request.user)
+        return Response(history_rows, status=status.HTTP_200_OK)
+
+
+class GameRecordView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request, game_id):
+        try:
+            game = game_service.get_game_record(game_id, requesting_user=request.user)
+        except GameDomainError as error:
+            return _map_domain_error_response(error)
+
+        return Response(game_service.build_game_record_payload(game), status=status.HTTP_200_OK)
+
+
+class GamePgnExportView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request, game_id):
+        try:
+            game = game_service.get_game_record(game_id, requesting_user=request.user)
+        except GameDomainError as error:
+            return _map_domain_error_response(error)
+
+        response = HttpResponse(game.pgn, content_type="application/x-chess-pgn")
+        response["Content-Disposition"] = f'attachment; filename="game-{game.id}.pgn"'
+        return response
