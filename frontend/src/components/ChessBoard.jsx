@@ -1,13 +1,16 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { Chessboard } from 'react-chessboard'
+import { BOARD_ANIMATION_DURATION_MS, PLAYER_COLOR } from '../app/constants'
 import { BOARD_THEMES, DEFAULT_BOARD_THEME } from '../features/chess/boardThemes'
 import { findKingSquare, parseFenBoard, squareNameToCoords } from '../features/chess/fenUtils'
+import { MOVE_MARKER_STYLES } from '../features/chess/moveMarkers'
+import MoveMarkerBadge from './MoveMarkerBadge'
 
 function colorFromPieceType(pieceType) {
   if (!pieceType) {
     return null
   }
-  return pieceType.startsWith('w') ? 'WHITE' : 'BLACK'
+  return pieceType.startsWith('w') ? PLAYER_COLOR.WHITE : PLAYER_COLOR.BLACK
 }
 
 export default function ChessBoard({
@@ -15,11 +18,13 @@ export default function ChessBoard({
   legalMoves = [],
   lastMoveUci = '',
   isCheck = false,
-  turn = 'WHITE',
+  turn = PLAYER_COLOR.WHITE,
   flipped = false,
   interactive = true,
   allowedColor = null,
   boardTheme = DEFAULT_BOARD_THEME,
+  arrows = [],
+  moveMarkers = [],
   onMoveAttempt,
 }) {
   const [selectedSquare, setSelectedSquare] = useState(null)
@@ -46,12 +51,35 @@ export default function ChessBoard({
     return !allowedColor || color === allowedColor
   }
 
+  const markerBadgesBySquare = useMemo(() => {
+    const badges = {}
+    for (const marker of moveMarkers) {
+      if (marker?.toSquare && MOVE_MARKER_STYLES[marker.classification]) {
+        badges[marker.toSquare] = marker.classification
+      }
+    }
+    return badges
+  }, [moveMarkers])
+
   const squareStyles = useMemo(() => {
     const styles = {}
 
     if (lastMoveUci && lastMoveUci.length >= 4) {
       styles[lastMoveUci.slice(0, 2)] = { backgroundColor: activeTheme.lastMoveSquare }
       styles[lastMoveUci.slice(2, 4)] = { backgroundColor: activeTheme.lastMoveSquare }
+    }
+
+    for (const marker of moveMarkers) {
+      const markerStyle = MOVE_MARKER_STYLES[marker?.classification]
+      if (!markerStyle || !markerStyle.squareTint) {
+        continue
+      }
+      if (marker.fromSquare) {
+        styles[marker.fromSquare] = { backgroundColor: markerStyle.squareTint }
+      }
+      if (marker.toSquare) {
+        styles[marker.toSquare] = { backgroundColor: markerStyle.squareTint }
+      }
     }
 
     if (selectedSquare) {
@@ -83,6 +111,7 @@ export default function ChessBoard({
     return styles
   }, [
     lastMoveUci,
+    moveMarkers,
     selectedSquare,
     destinationsBySource,
     boardMatrix,
@@ -129,6 +158,27 @@ export default function ChessBoard({
     return canMoveColor(colorFromPieceType(piece?.pieceType))
   }
 
+  const renderSquare = useCallback(
+    ({ square, children }) => {
+      const classification = markerBadgesBySquare[square]
+      return (
+        <div
+          style={{
+            width: '100%',
+            height: '100%',
+            position: 'relative',
+            transition: 'background-color 0.22s ease',
+            ...squareStyles[square],
+          }}
+        >
+          {children}
+          {classification && <MoveMarkerBadge key={`${square}-${classification}`} classification={classification} />}
+        </div>
+      )
+    },
+    [markerBadgesBySquare, squareStyles]
+  )
+
   return (
     <div className="chessboard-frame">
       <Chessboard
@@ -137,7 +187,8 @@ export default function ChessBoard({
           boardOrientation: flipped ? 'black' : 'white',
           allowDragging: interactive,
           showNotation: true,
-          animationDurationInMs: 180,
+          animationDurationInMs: BOARD_ANIMATION_DURATION_MS,
+          arrows,
           boardStyle: {
             borderRadius: '6px',
             boxShadow: '0 8px 24px rgba(0, 0, 0, 0.35)',
@@ -145,6 +196,7 @@ export default function ChessBoard({
           lightSquareStyle: { backgroundColor: activeTheme.lightSquare },
           darkSquareStyle: { backgroundColor: activeTheme.darkSquare },
           squareStyles,
+          squareRenderer: renderSquare,
           canDragPiece: handleCanDragPiece,
           onPieceDrop: handlePieceDrop,
           onSquareClick: handleSquareClick,

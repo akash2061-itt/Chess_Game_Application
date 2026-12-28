@@ -663,9 +663,11 @@ class GameService:
         return history_rows
 
     def build_game_record_payload(self, game: Game) -> dict:
+        from apps.learning.openings import identify_opening
         from apps.ratings.models import RatingHistory
 
         state_payload = self.build_game_state_payload(game)
+        move_history_uci = [move["uci"] for move in state_payload["moves"]]
         rating_changes = {}
         for entry in RatingHistory.objects.filter(game=game):
             rating_changes[str(entry.player_id)] = {
@@ -677,6 +679,7 @@ class GameService:
 
         return {
             **state_payload,
+            "opening": identify_opening(move_history_uci),
             "duration_seconds": self._calculate_duration_seconds(game),
             "started_at": game.started_at.isoformat() if game.started_at else None,
             "ended_at": game.ended_at.isoformat() if game.ended_at else None,

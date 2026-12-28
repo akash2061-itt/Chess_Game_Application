@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import {
   CLIPBOARD_FEEDBACK_MS,
@@ -7,14 +7,16 @@ import {
   MILLISECONDS_PER_SECOND,
 } from '../app/constants'
 import { gameReplayPath, ROUTES } from '../app/routes'
+import BoardThemeSelect from '../components/BoardThemeSelect'
 import ChessBoard from '../components/ChessBoard'
 import GameClock from '../components/GameClock'
 import MoveListPanel from '../components/MoveListPanel'
 import PromotionModal from '../components/PromotionModal'
 import { useAuth } from '../context/AuthContext'
-import { BOARD_THEMES, DEFAULT_BOARD_THEME } from '../features/chess/boardThemes'
+import { DEFAULT_BOARD_THEME } from '../features/chess/boardThemes'
 import { isPromotionMove, parseFenBoard } from '../features/chess/fenUtils'
 import { formatOutcomeLabel, formatTimeControl } from '../features/chess/gameFormatters'
+import { applyLocalMove } from '../features/chess/localChessRules'
 import { useGameSocket } from '../hooks/useGameSocket'
 import { gamesApi } from '../services/gamesApi'
 
@@ -40,8 +42,10 @@ export default function GameRoomPage() {
   const [confirmingResign, setConfirmingResign] = useState(false)
   const [boardTheme, setBoardTheme] = useState(DEFAULT_BOARD_THEME)
   const [tickNowMs, setTickNowMs] = useState(Date.now())
+  const authoritativeStateRef = useRef(null)
 
   const applyAuthoritativeState = useCallback((nextState) => {
+    authoritativeStateRef.current = nextState
     setGameState(nextState)
     setSyncedAtMs(Date.now())
     setErrorMessage('')
@@ -83,6 +87,9 @@ export default function GameRoomPage() {
   }, [])
 
   const handleSocketError = useCallback((errorPayload) => {
+    if (authoritativeStateRef.current) {
+      setGameState(authoritativeStateRef.current)
+    }
     setErrorMessage(errorPayload.message || 'Move or action rejected by server.')
   }, [])
 
@@ -186,12 +193,31 @@ export default function GameRoomPage() {
     isGameActive && gameState.draw_offered_by_id === user?.id
 
   const submitMoveToServer = (fromSquare, toSquare, promotion = '') => {
+    const uciMove = `${fromSquare}${toSquare}${promotion}`
     const movePayload = {
-      uci: `${fromSquare}${toSquare}${promotion}`,
+      uci: uciMove,
       move_number: gameState.move_count,
+    }
+    const optimisticPreview = applyLocalMove(
+      gameState.current_fen,
+      uciMove,
+      (gameState.moves || []).map((move) => move.uci)
+    )
+    if (optimisticPreview) {
+      setGameState((previous) => ({
+        ...previous,
+        current_fen: optimisticPreview.fenAfter,
+        turn: optimisticPreview.nextTurn,
+        is_check: optimisticPreview.isCheck,
+        last_move_uci: optimisticPreview.uci,
+        legal_moves: [],
+      }))
     }
     const sent = sendMove(movePayload)
     if (!sent) {
+      if (authoritativeStateRef.current) {
+        setGameState(authoritativeStateRef.current)
+      }
       setErrorMessage('WebSocket disconnected. Reconnecting to server...')
     }
   }
@@ -417,20 +443,11 @@ export default function GameRoomPage() {
             </div>
           )}
 
-          <div className="form-group" style={{ marginBottom: '0.75rem' }}>
-            <label htmlFor="online-board-theme">Board Theme</label>
-            <select
-              id="online-board-theme"
-              value={boardTheme}
-              onChange={(event) => setBoardTheme(event.target.value)}
-            >
-              {Object.entries(BOARD_THEMES).map(([themeKey, themeConfig]) => (
-                <option key={themeKey} value={themeKey}>
-                  {themeConfig.label}
-                </option>
-              ))}
-            </select>
-          </div>
+          <BoardThemeSelect
+            id="online-board-theme"
+            value={boardTheme}
+            onChange={setBoardTheme}
+          />
 
           <MoveListPanel moves={gameState.moves} />
 

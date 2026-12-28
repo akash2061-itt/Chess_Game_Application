@@ -1,15 +1,19 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { GAME_RESULT, GAME_STATUS, MILLISECONDS_PER_SECOND } from '../app/constants'
 import { ROUTES } from '../app/routes'
+import AIAnalysisPanel from '../components/AIAnalysisPanel'
+import BoardThemeSelect from '../components/BoardThemeSelect'
 import ChessBoard from '../components/ChessBoard'
 import GameClock from '../components/GameClock'
 import MoveListPanel from '../components/MoveListPanel'
+import OpeningBookPanel from '../components/OpeningBookPanel'
 import PromotionModal from '../components/PromotionModal'
-import { BOARD_THEMES, DEFAULT_BOARD_THEME } from '../features/chess/boardThemes'
+import { DEFAULT_BOARD_THEME } from '../features/chess/boardThemes'
 import { isPromotionMove, parseFenBoard, STARTING_FEN } from '../features/chess/fenUtils'
 import { formatOutcomeLabel } from '../features/chess/gameFormatters'
 import { applyLocalMove, getLocalLegalMoves } from '../features/chess/localChessRules'
+import { puzzlesApi } from '../services/puzzlesApi'
 
 const LOCAL_TIME_CONTROLS = [
   { label: 'No Clock', initialSeconds: 0, incrementSeconds: 0 },
@@ -43,7 +47,28 @@ export default function LocalGamePage() {
   const [gameState, setGameState] = useState(() => createInitialLocalState(LOCAL_TIME_CONTROLS[1]))
   const [flipped, setFlipped] = useState(false)
   const [boardTheme, setBoardTheme] = useState(DEFAULT_BOARD_THEME)
+  const [analysisArrows, setAnalysisArrows] = useState([])
+  const [openingInfo, setOpeningInfo] = useState(null)
   const [pendingPromotion, setPendingPromotion] = useState(null)
+
+  useEffect(() => {
+    let cancelled = false
+    puzzlesApi
+      .fetchOpeningForMoves(gameState.uciHistory)
+      .then((result) => {
+        if (!cancelled) {
+          setOpeningInfo(result.current || result)
+        }
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [gameState.uciHistory])
+
+  const handleBestMovesChange = useCallback((arrows) => {
+    setAnalysisArrows(arrows)
+  }, [])
 
   const board = useMemo(() => parseFenBoard(gameState.fen), [gameState.fen])
 
@@ -180,8 +205,9 @@ export default function LocalGamePage() {
           isCheck={gameState.isCheck}
           turn={gameState.turn}
           flipped={flipped}
-          interactive={gameState.status === 'ACTIVE'}
+          interactive={gameState.status === GAME_STATUS.ACTIVE}
           boardTheme={boardTheme}
+          arrows={analysisArrows}
           onMoveAttempt={handleMoveAttempt}
         />
 
@@ -231,20 +257,11 @@ export default function LocalGamePage() {
             </div>
           )}
 
-          <div className="form-group" style={{ marginBottom: '0.75rem' }}>
-            <label htmlFor="local-board-theme">Board Theme</label>
-            <select
-              id="local-board-theme"
-              value={boardTheme}
-              onChange={(event) => setBoardTheme(event.target.value)}
-            >
-              {Object.entries(BOARD_THEMES).map(([themeKey, themeConfig]) => (
-                <option key={themeKey} value={themeKey}>
-                  {themeConfig.label}
-                </option>
-              ))}
-            </select>
-          </div>
+          <BoardThemeSelect
+            id="local-board-theme"
+            value={boardTheme}
+            onChange={setBoardTheme}
+          />
 
           <div className="row-actions" style={{ marginBottom: '0.75rem' }}>
             <button
@@ -268,6 +285,19 @@ export default function LocalGamePage() {
               </>
             )}
           </div>
+
+          <AIAnalysisPanel
+            fen={gameState.fen}
+            onBestMovesChange={handleBestMovesChange}
+          />
+
+          <OpeningBookPanel
+            opening={openingInfo}
+            canPlayBookMoves={gameState.status === GAME_STATUS.ACTIVE}
+            onPlayBookMove={(uci) =>
+              executeMove(uci.slice(0, 2), uci.slice(2, 4), uci[4] || '')
+            }
+          />
 
           <MoveListPanel moves={gameState.moves} />
 

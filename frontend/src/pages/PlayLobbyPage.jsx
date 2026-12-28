@@ -194,7 +194,11 @@ export default function PlayLobbyPage() {
               <div className="muted" style={{ fontSize: '0.88rem' }}>
                 Elapsed: {queueState.elapsed_seconds}s · Range: ±{queueState.current_range} Elo
                 {queueState.ai_fallback_available && (
-                  <span> · No opponent found yet — AI opponent fallback will open in Phase 4.</span>
+                  <span>
+                    {' '}
+                    · No opponent found yet.{' '}
+                    <Link to={ROUTES.AI}>Play against AI instead</Link>.
+                  </span>
                 )}
               </div>
             </div>
