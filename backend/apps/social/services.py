@@ -21,6 +21,7 @@ def _serialize_player_summary(user, relationship_status: str = "NONE") -> dict:
         "id": user.id,
         "username": user.username,
         "rating": user.rating,
+        "ratings": user.get_ratings_map(),
         "country": user.country,
         "avatar_url": user.avatar_url,
         "relationship_status": relationship_status,
@@ -175,10 +176,17 @@ class SocialService:
         )
         wins = completed_games.filter(winner=target).count()
         total_games = completed_games.count()
+        from apps.tournaments.services import serialize_trophy
+
+        trophies = [
+            serialize_trophy(trophy)
+            for trophy in target.trophies.select_related("tournament")
+        ]
         return {
             "id": target.id,
             "username": target.username,
             "rating": target.rating,
+            "ratings": target.get_ratings_map(),
             "bio": target.bio,
             "avatar_url": target.avatar_url,
             "country": target.country,
@@ -186,6 +194,7 @@ class SocialService:
             "relationship_status": relationship_status,
             "games_played": total_games,
             "wins": wins,
+            "trophies": trophies,
         }
 
     def list_friends(self, user) -> dict:

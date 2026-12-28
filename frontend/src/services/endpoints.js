@@ -33,9 +33,13 @@ export const API_ENDPOINTS = {
     RESIGN: (gameId) => `/ai/games/${gameId}/resign`,
   },
   PUZZLES: {
+    LIST: '/puzzles',
+    GENERATE: '/puzzles/generate',
     DAILY: '/puzzles/daily',
     ATTEMPT: (puzzleId) => `/puzzles/${puzzleId}/attempts`,
     HISTORY: '/puzzles/history',
+    RUSH: '/puzzles/rush',
+    RUSH_RUNS: '/puzzles/rush/runs',
     OPENINGS: '/learning/openings',
   },
   GAMES: {
@@ -74,6 +78,17 @@ export const API_ENDPOINTS = {
     LIST: '/notifications',
     READ: (notificationId) => `/notifications/${notificationId}/read`,
     READ_ALL: '/notifications/read-all',
+  },
+  TOURNAMENTS: {
+    LIST_CREATE: '/tournaments',
+    DETAIL: (tournamentId) => `/tournaments/${tournamentId}`,
+    REGISTER: (tournamentId) => `/tournaments/${tournamentId}/register`,
+    START: (tournamentId) => `/tournaments/${tournamentId}/start`,
+    STANDINGS: (tournamentId) => `/tournaments/${tournamentId}/standings`,
+    CURRENT_ROUND: (tournamentId) => `/tournaments/${tournamentId}/rounds/current`,
+    PAIRING_RESULT: (tournamentId, pairingId) =>
+      `/tournaments/${tournamentId}/pairings/${pairingId}/result`,
+    MESSAGES: (tournamentId) => `/tournaments/${tournamentId}/messages`,
   },
   ADMIN: {
     REPORTS: '/admin/reports',

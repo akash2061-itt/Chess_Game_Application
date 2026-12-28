@@ -86,6 +86,7 @@ export default function GameRoomPage() {
         white_time_remaining_ms: clockData.white_time_remaining_ms,
         black_time_remaining_ms: clockData.black_time_remaining_ms,
         turn: clockData.active_turn,
+        is_clock_running: clockData.is_running,
       }
     })
     setSyncedAtMs(Date.now())
@@ -363,7 +364,7 @@ export default function GameRoomPage() {
           <GameClock
             timeRemainingMs={topRemainingMs}
             syncedAtMs={syncedAtMs}
-            isRunning={isGameActive && gameState.turn === topColor}
+            isRunning={isGameActive && gameState.is_clock_running !== false && gameState.turn === topColor}
             onExpire={handleClockExpire}
           />
         </div>
@@ -394,7 +395,7 @@ export default function GameRoomPage() {
           <GameClock
             timeRemainingMs={bottomRemainingMs}
             syncedAtMs={syncedAtMs}
-            isRunning={isGameActive && gameState.turn === bottomColor}
+            isRunning={isGameActive && gameState.is_clock_running !== false && gameState.turn === bottomColor}
             onExpire={handleClockExpire}
           />
         </div>

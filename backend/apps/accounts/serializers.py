@@ -27,6 +27,20 @@ class LoginSerializer(serializers.Serializer):
 
 
 class UserProfileSerializer(serializers.ModelSerializer):
+    trophies = serializers.SerializerMethodField()
+    ratings = serializers.SerializerMethodField()
+
+    def get_trophies(self, obj) -> list[dict]:
+        from apps.tournaments.services import serialize_trophy
+
+        return [
+            serialize_trophy(trophy)
+            for trophy in obj.trophies.select_related("tournament")
+        ]
+
+    def get_ratings(self, obj) -> dict[str, int]:
+        return obj.get_ratings_map()
+
     class Meta:
         model = User
         fields = (
@@ -35,13 +49,24 @@ class UserProfileSerializer(serializers.ModelSerializer):
             "email",
             "role",
             "rating",
+            "ratings",
             "status",
             "bio",
             "avatar_url",
             "country",
             "date_joined",
+            "trophies",
         )
-        read_only_fields = ("id", "email", "role", "rating", "status", "date_joined")
+        read_only_fields = (
+            "id",
+            "email",
+            "role",
+            "rating",
+            "ratings",
+            "status",
+            "date_joined",
+            "trophies",
+        )
 
 
 class ProfileUpdateSerializer(serializers.Serializer):

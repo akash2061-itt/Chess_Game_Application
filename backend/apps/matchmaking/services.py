@@ -195,7 +195,7 @@ class MatchmakingService:
         try:
             entry = MatchmakingQueueEntry.objects.create(
                 user=user,
-                rating_snapshot=user.rating,
+                rating_snapshot=user.get_rating_for_category(category),
                 initial_seconds=initial_seconds,
                 increment_seconds=increment_seconds,
                 time_control_category=category,

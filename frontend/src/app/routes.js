@@ -10,6 +10,8 @@ export const ROUTES = {
   HISTORY: '/history',
   LEADERBOARD: '/leaderboard',
   FRIENDS: '/friends',
+  TOURNAMENTS: '/tournaments',
+  TOURNAMENT_DETAIL: '/tournaments/:tournamentId',
   PLAYER_PROFILE: '/players/:playerId',
   PROFILE: '/profile',
   MODERATION: '/moderation',
@@ -29,6 +31,10 @@ export function playerProfilePath(playerId) {
   return `/players/${playerId}`
 }
 
+export function tournamentDetailPath(tournamentId) {
+  return `/tournaments/${tournamentId}`
+}
+
 export function buildNavigationLinks(user, isGuest) {
   if (!user && !isGuest) {
     return []
@@ -42,6 +48,7 @@ export function buildNavigationLinks(user, isGuest) {
 
   links.push({ path: ROUTES.AI, label: 'vs AI' })
   links.push({ path: ROUTES.PUZZLES, label: 'Puzzles' })
+  links.push({ path: ROUTES.TOURNAMENTS, label: 'Tournaments' })
   links.push({ path: ROUTES.LEADERBOARD, label: 'Leaderboard' })
 
   if (user) {

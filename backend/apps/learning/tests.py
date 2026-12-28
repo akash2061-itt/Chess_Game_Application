@@ -7,22 +7,12 @@ from rest_framework.test import APITestCase
 
 from .models import Puzzle, PuzzleAttempt
 from .openings import OPENING_ENTRIES, identify_opening
-from .seed_puzzles import SEED_PUZZLES
 
 User = get_user_model()
 VALID_PASSWORD = "StrongPassword123!"
 
 
-class SeedPuzzlesValidationTests(TestCase):
-    def test_all_seed_puzzles_are_legal_and_deliver_checkmate(self):
-        for puzzle_data in SEED_PUZZLES:
-            board = chess.Board(puzzle_data["fen"])
-            for uci_move in puzzle_data["solution_uci"]:
-                parsed_move = chess.Move.from_uci(uci_move)
-                self.assertIn(parsed_move, board.legal_moves, msg=puzzle_data["title"])
-                board.push(parsed_move)
-            self.assertTrue(board.is_checkmate(), msg=f"Expected checkmate: {puzzle_data['title']}")
-
+class OpeningBookValidationTests(TestCase):
     def test_all_opening_book_lines_are_legal_and_api_returns_book_moves(self):
         for entry in OPENING_ENTRIES:
             board = chess.Board()
@@ -100,4 +90,237 @@ class DailyPuzzleAPITests(APITestCase):
         history_response = self.client.get(reverse("puzzles-history"))
         self.assertEqual(history_response.status_code, status.HTTP_200_OK)
         self.assertEqual(history_response.data["solved_count"], 1)
+        self.assertEqual(history_response.data["current_streak"], 1)
+        self.assertEqual(history_response.data["best_streak"], 1)
+        self.assertEqual(history_response.data["daily_solved_today"], 1)
+        self.assertEqual(history_response.data["total_points"], 40)
+        self.assertIn("coach_message", correct_attempt.data)
+        self.assertIn("checkmate", correct_attempt.data["coach_message"].lower())
         self.assertEqual(len(history_response.data["attempts"]), 2)
+
+    def test_puzzle_rush_runs_summary_and_leaderboard(self):
+        self.client.force_authenticate(user=self.player)
+        create_run = self.client.post(
+            reverse("puzzles-rush-runs"),
+            {"mode": "5MIN", "score": 14, "strikes": 3},
+            format="json",
+        )
+        self.assertEqual(create_run.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(create_run.data["best_today"], 14)
+        self.assertEqual(create_run.data["top_score"], 14)
+        self.assertEqual(create_run.data["leaderboard"][0]["username"], "puzzle_solver")
+        self.assertEqual(create_run.data["leaderboard"][0]["score"], 14)
+
+        summary_res = self.client.get(f"{reverse('puzzles-rush')}?mode=5MIN")
+        self.assertEqual(summary_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(summary_res.data["top_score"], 14)
+
+    def test_dynamic_puzzle_generator_creates_unique_valid_mate_puzzles(self):
+        from .generators import DynamicPuzzleFactory, find_unique_mate_in_one
+
+        factory = DynamicPuzzleFactory()
+        created = factory.generate_and_persist(count=15, include_games=False, seed=42)
+        self.assertEqual(len(created), 15)
+        self.assertEqual(len({item.fen for item in created}), 15)
+        for puzzle in created:
+            board = chess.Board(puzzle.fen)
+            self.assertTrue(board.is_valid(), msg=puzzle.title)
+            unique_mate = find_unique_mate_in_one(board)
+            self.assertIsNotNone(unique_mate, msg=puzzle.title)
+            self.assertEqual(unique_mate.uci(), puzzle.solution_uci[0], msg=puzzle.title)
+
+        api_res = self.client.post(
+            reverse("puzzles-generate"),
+            {"count": 5, "include_games": False},
+            format="json",
+        )
+        self.assertEqual(api_res.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(len(api_res.data), 5)
+        self.assertNotIn("solution", api_res.data[0])
+        self.assertNotIn("solution_uci", api_res.data[0])
+
+    def test_wrong_move_returns_opponent_best_reply_and_explanation(self):
+        lolli_puzzle = Puzzle.objects.create(
+            title="Test Black Lolli",
+            fen="6k1/5ppp/8/8/8/5b1q/5P1P/5RK1 b - - 0 1",
+            solution_uci=["h3g2"],
+            difficulty="INTERMEDIATE",
+            theme="Lolli Mate",
+            hint="Your bishop supports the queen on g2.",
+        )
+        response = self.client.post(
+            reverse("puzzles-attempt", kwargs={"puzzle_id": lolli_puzzle.id}),
+            {"uci": "h3h2"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertFalse(response.data["correct"])
+        self.assertEqual(response.data["opponent_best_move_uci"], "g1h2")
+        self.assertEqual(response.data["opponent_best_move_san"], "Kxh2")
+        self.assertIn("Kxh2", response.data["coach_message"])
+        self.assertIn("queen", response.data["coach_message"].lower())
+
+    def test_alternate_checkmate_in_one_is_accepted_as_correct(self):
+        edge_puzzle = Puzzle.objects.create(
+            title="Test Edge Queen Alt Mate",
+            fen="8/8/8/8/8/6k1/3q4/7K b - - 0 1",
+            solution_uci=["d2g2"],
+            difficulty="BEGINNER",
+            theme="Mate in 1",
+            hint="Slide the queen beside White's king.",
+        )
+        response = self.client.post(
+            reverse("puzzles-attempt", kwargs={"puzzle_id": edge_puzzle.id}),
+            {"uci": "d2e1"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertTrue(response.data["correct"])
+        self.assertIn("Qe1#", response.data["coach_message"])
+        self.assertIn("checkmate", response.data["coach_message"].lower())
+
+    def test_external_puzzle_parsers_and_multimove_continuation(self):
+        from .external_puzzles import ChessComRandomPuzzleProvider, LichessDailyPuzzleProvider
+
+        lichess_payload = {
+            "puzzle": {
+                "id": "demo1",
+                "rating": 1450,
+                "initialPly": 2,
+                "solution": ["h5f7"],
+                "themes": ["mateIn1"],
+            },
+            "game": {
+                "pgn": "1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6",
+            },
+        }
+        lichess_payload["puzzle"]["initialPly"] = 6
+        lichess_spec = LichessDailyPuzzleProvider().parse_payload(lichess_payload)
+        self.assertIsNotNone(lichess_spec)
+        self.assertEqual(lichess_spec.difficulty, "INTERMEDIATE")
+        self.assertEqual(lichess_spec.solution_uci, ("h5f7",))
+
+        chesscom_payload = {
+            "title": "Demo Fork",
+            "fen": "r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4",
+            "pgn": '[FEN "r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4"]\n\n1. Qxf7# *',
+        }
+        chesscom_spec = ChessComRandomPuzzleProvider().parse_payload(chesscom_payload)
+        self.assertIsNotNone(chesscom_spec)
+        self.assertEqual(chesscom_spec.solution_uci, ("h5f7",))
+        self.assertEqual(chesscom_spec.theme, "Mate in 1")
+
+        multi_puzzle = Puzzle.objects.create(
+            title="Test Two Move Tactic",
+            fen="6k1/5ppp/8/8/8/8/4QPPP/4R1K1 w - - 0 1",
+            solution_uci=["e2e8", "e1e8"],
+            difficulty="INTERMEDIATE",
+            theme="Back Rank Mate",
+            hint="Force mate.",
+        )
+        multi_puzzle.fen = "3r2k1/5ppp/8/8/8/8/4QPPP/4R1K1 w - - 0 1"
+        multi_puzzle.solution_uci = ["e2e8", "d8e8", "e1e8"]
+        multi_puzzle.save()
+
+        step1 = self.client.post(
+            reverse("puzzles-attempt", kwargs={"puzzle_id": multi_puzzle.id}),
+            {"moves": ["e2e8"]},
+            format="json",
+        )
+        self.assertEqual(step1.status_code, status.HTTP_200_OK)
+        self.assertEqual(step1.data["status"], "CONTINUE")
+        self.assertFalse(step1.data["correct"])
+        self.assertEqual(step1.data["opponent_best_move_uci"], "d8e8")
+        self.assertTrue(len(step1.data["next_legal_moves"]) > 0)
+
+        step2 = self.client.post(
+            reverse("puzzles-attempt", kwargs={"puzzle_id": multi_puzzle.id}),
+            {"moves": ["e2e8", "d8e8", "e1e8"]},
+            format="json",
+        )
+        self.assertEqual(step2.status_code, status.HTTP_200_OK)
+        self.assertEqual(step2.data["status"], "SOLVED")
+        self.assertTrue(step2.data["correct"])
+
+    def test_external_puzzle_http_boundary_and_malformed_payload_containment(self):
+        from .external_puzzles import (
+            ChessComRandomPuzzleProvider,
+            ExternalPuzzleImporter,
+            IJsonHttpClient,
+            LichessDailyPuzzleProvider,
+        )
+
+        class FakeJsonHttpClient(IJsonHttpClient):
+            def __init__(self, responses):
+                self.responses = list(responses)
+                self.calls = 0
+
+            def get_json(self, url: str) -> dict | None:
+                if self.calls >= len(self.responses):
+                    return None
+                value = self.responses[self.calls]
+                self.calls += 1
+                return value
+
+        offline_client = FakeJsonHttpClient([None, {"broken": True}])
+        self.assertIsNone(LichessDailyPuzzleProvider(http_client=offline_client).fetch_puzzle())
+        self.assertIsNone(ChessComRandomPuzzleProvider(http_client=offline_client).fetch_puzzle())
+
+        valid_chesscom = {
+            "title": "Boundary Mate",
+            "fen": "6k1/5ppp/8/8/8/8/5PPP/4R1K1 w - - 0 1",
+            "pgn": '[FEN "6k1/5ppp/8/8/8/8/5PPP/4R1K1 w - - 0 1"]\n\n1. Re8# *',
+        }
+        fake_client = FakeJsonHttpClient([None, valid_chesscom])
+        importer = ExternalPuzzleImporter(http_client=fake_client)
+        imported = importer.import_unique_puzzles(count=1)
+        self.assertEqual(len(imported), 1)
+        self.assertEqual(imported[0].title, "Boundary Mate")
+        self.assertEqual(imported[0].solution_uci, ["e1e8"])
+
+    def test_daily_puzzle_enforces_limit_of_three_per_day(self):
+        self.client.force_authenticate(user=self.player)
+        fens = [
+            ("Daily Lim 1", "6k1/5ppp/8/8/8/8/5PPP/4R1K1 w - - 0 1", ["e1e8"]),
+            ("Daily Lim 2", "3k4/R7/1R6/8/8/8/8/6K1 w - - 0 1", ["b6b8"]),
+            ("Daily Lim 3", "7k/5Q2/6K1/8/8/8/8/8 w - - 0 1", ["f7g7"]),
+            ("Daily Lim 4", "8/8/8/8/8/1k6/2q5/K7 b - - 0 1", ["c2b2"]),
+        ]
+        created = [
+            Puzzle.objects.create(
+                title=title,
+                fen=fen,
+                solution_uci=sol,
+                difficulty="BEGINNER",
+                theme="Mate in 1",
+                hint="Mate.",
+            )
+            for title, fen, sol in fens
+        ]
+
+        for puzzle in created[:3]:
+            res = self.client.post(
+                reverse("puzzles-attempt", kwargs={"puzzle_id": puzzle.id}),
+                {"uci": puzzle.solution_uci[0], "is_daily": True},
+                format="json",
+            )
+            self.assertEqual(res.status_code, status.HTTP_200_OK)
+            self.assertTrue(res.data["correct"])
+
+        blocked = self.client.post(
+            reverse("puzzles-attempt", kwargs={"puzzle_id": created[3].id}),
+            {"uci": created[3].solution_uci[0], "is_daily": True},
+            format="json",
+        )
+        self.assertEqual(blocked.status_code, status.HTTP_200_OK)
+        self.assertEqual(blocked.data["status"], "LIMIT_REACHED")
+        self.assertFalse(blocked.data["correct"])
+        self.assertTrue(blocked.data["daily_limit_reached"])
+
+        unlimited = self.client.post(
+            reverse("puzzles-attempt", kwargs={"puzzle_id": created[3].id}),
+            {"uci": created[3].solution_uci[0], "is_daily": False},
+            format="json",
+        )
+        self.assertEqual(unlimited.status_code, status.HTTP_200_OK)
+        self.assertTrue(unlimited.data["correct"])
