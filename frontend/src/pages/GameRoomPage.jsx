@@ -7,7 +7,6 @@ import {
   MILLISECONDS_PER_SECOND,
 } from '../app/constants'
 import { gameReplayPath, ROUTES } from '../app/routes'
-import BoardThemeSelect from '../components/BoardThemeSelect'
 import ChessBoard from '../components/ChessBoard'
 import GameChatPanel from '../components/GameChatPanel'
 import GameClock from '../components/GameClock'
@@ -16,7 +15,7 @@ import GameOverModal from '../components/GameOverModal'
 import MoveListPanel from '../components/MoveListPanel'
 import PromotionModal from '../components/PromotionModal'
 import { useAuth } from '../context/AuthContext'
-import { DEFAULT_BOARD_THEME } from '../features/chess/boardThemes'
+import { useTheme } from '../context/ThemeContext'
 import { isPromotionMove, parseFenBoard } from '../features/chess/fenUtils'
 import { formatOutcomeLabel, formatTimeControl } from '../features/chess/gameFormatters'
 import { applyLocalMove } from '../features/chess/localChessRules'
@@ -48,7 +47,8 @@ export default function GameRoomPage() {
   const [copiedCode, setCopiedCode] = useState(false)
   const [pendingPromotion, setPendingPromotion] = useState(null)
   const [confirmingResign, setConfirmingResign] = useState(false)
-  const [boardTheme, setBoardTheme] = useState(DEFAULT_BOARD_THEME)
+  const [premove, setPremove] = useState(null)
+  const { boardTheme } = useTheme()
   const [tickNowMs, setTickNowMs] = useState(Date.now())
   const [chatMessages, setChatMessages] = useState([])
   const [showInviteModal, setShowInviteModal] = useState(false)
@@ -217,6 +217,65 @@ export default function GameRoomPage() {
     [gameState]
   )
 
+  useEffect(() => {
+    if (!gameState || !premove) {
+      return
+    }
+    const myColor =
+      gameState.white_player?.id === user?.id
+        ? 'WHITE'
+        : gameState.black_player?.id === user?.id
+          ? 'BLACK'
+          : null
+    if (!isGameActive || !myColor) {
+      setPremove(null)
+      return
+    }
+    if (gameState.turn !== myColor || !Array.isArray(gameState.legal_moves)) {
+      return
+    }
+    if (gameState.legal_moves.length === 0) {
+      return
+    }
+    const baseUci = `${premove.from}${premove.to}`
+    const queenPromoUci = `${baseUci}q`
+    setPremove(null)
+    const chosenUci = gameState.legal_moves.includes(baseUci)
+      ? baseUci
+      : gameState.legal_moves.includes(queenPromoUci)
+        ? queenPromoUci
+        : ''
+    if (!chosenUci) {
+      return
+    }
+    const movePayload = {
+      uci: chosenUci,
+      move_number: gameState.move_count,
+    }
+    const optimisticPreview = applyLocalMove(
+      gameState.current_fen,
+      chosenUci,
+      (gameState.moves || []).map((move) => move.uci)
+    )
+    if (optimisticPreview) {
+      setGameState((previous) => ({
+        ...previous,
+        current_fen: optimisticPreview.fenAfter,
+        turn: optimisticPreview.nextTurn,
+        is_check: optimisticPreview.isCheck,
+        last_move_uci: optimisticPreview.uci,
+        legal_moves: [],
+      }))
+    }
+    const sent = sendMove(movePayload)
+    if (!sent) {
+      if (authoritativeStateRef.current) {
+        setGameState(authoritativeStateRef.current)
+      }
+      setErrorMessage('WebSocket disconnected. Reconnecting to server...')
+    }
+  }, [gameState, premove, isGameActive, user?.id, sendMove])
+
   if (!gameState) {
     return (
       <div className="card">
@@ -379,6 +438,9 @@ export default function GameRoomPage() {
           interactive={isGameActive && Boolean(playerColor)}
           allowedColor={playerColor}
           boardTheme={boardTheme}
+          enablePremoves
+          premove={premove}
+          onPremoveSet={setPremove}
           moveMarkers={
             gameState.status === GAME_STATUS.COMPLETED
               ? buildCoachMoveMarkers(null, gameState)
@@ -386,6 +448,21 @@ export default function GameRoomPage() {
           }
           onMoveAttempt={handleMoveAttempt}
         />
+
+        {premove && (
+          <div className="premove-banner">
+            <span>
+              Premove queued: <strong>{premove.from} → {premove.to}</strong>
+            </span>
+            <button
+              type="button"
+              className="btn btn-secondary notification-small-btn"
+              onClick={() => setPremove(null)}
+            >
+              Cancel
+            </button>
+          </div>
+        )}
 
         <div className="player-bar">
           <div>
@@ -523,12 +600,6 @@ export default function GameRoomPage() {
               )}
             </div>
           )}
-
-          <BoardThemeSelect
-            id="online-board-theme"
-            value={boardTheme}
-            onChange={setBoardTheme}
-          />
 
           <MoveListPanel moves={gameState.moves} />
 

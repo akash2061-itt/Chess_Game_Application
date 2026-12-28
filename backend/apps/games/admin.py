@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Game, Move
+from .models import FavoriteGame, Game, Move
 
 
 @admin.register(Game)
@@ -26,3 +26,9 @@ class MoveAdmin(admin.ModelAdmin):
     list_display = ("id", "game", "move_number", "color", "notation", "uci", "created_at")
     list_filter = ("color",)
     search_fields = ("game__id", "notation", "uci")
+
+
+@admin.register(FavoriteGame)
+class FavoriteGameAdmin(admin.ModelAdmin):
+    list_display = ("id", "user", "game", "created_at")
+    search_fields = ("user__username", "game__id")

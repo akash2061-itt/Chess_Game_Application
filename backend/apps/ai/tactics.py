@@ -1,5 +1,10 @@
 import chess
 
+from config.chess_constants import (
+    EXTENDED_CENTER_SQUARES as CENTRAL_SQUARES,
+    PIECE_NAMES,
+    PIECE_VALUES_PAWNS as PIECE_VALUES,
+)
 from config.constants import (
     AI_MOVE_BEST,
     AI_MOVE_BRILLIANT,
@@ -10,34 +15,6 @@ from config.constants import (
     EVAL_MATE,
 )
 
-PIECE_VALUES = {
-    chess.PAWN: 1,
-    chess.KNIGHT: 3,
-    chess.BISHOP: 3,
-    chess.ROOK: 5,
-    chess.QUEEN: 9,
-    chess.KING: 100,
-}
-
-PIECE_NAMES = {
-    chess.PAWN: "pawn",
-    chess.KNIGHT: "knight",
-    chess.BISHOP: "bishop",
-    chess.ROOK: "rook",
-    chess.QUEEN: "queen",
-    chess.KING: "king",
-}
-
-CENTRAL_SQUARES = {
-    chess.C4,
-    chess.D4,
-    chess.E4,
-    chess.F4,
-    chess.C5,
-    chess.D5,
-    chess.E5,
-    chess.F5,
-}
 CENTRAL_FILE_INDICES = {2, 3, 4, 5}
 OPENING_FULLMOVE_LIMIT = 10
 ENDGAME_PIECE_THRESHOLD = 10

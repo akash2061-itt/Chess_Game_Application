@@ -137,10 +137,23 @@ export default function PlayLobbyPage() {
 
   return (
     <div>
+      <div className="page-banner">
+        <div className="page-banner-title">
+          <span className="page-banner-icon" aria-hidden="true">♟</span>
+          <div>
+            <h2>Play Chess</h2>
+            <p className="muted">Rated matchmaking, private rooms, friend challenges, and active games.</p>
+          </div>
+        </div>
+        <Link to={ROUTES.AI} className="btn btn-secondary">
+          Play vs Computer
+        </Link>
+      </div>
+
       {errorMessage && <div className="alert-error">{errorMessage}</div>}
 
       <div className="card">
-        <h2 style={{ marginTop: 0 }}>Find Rated Online Opponent</h2>
+        <h3 style={{ marginTop: 0 }}>Find Rated Online Opponent</h3>
         <p className="muted" style={{ marginTop: 0 }}>
           Starts within ±200 Elo, widens by +100 every 30s up to ±400, then offers an AI fallback.
         </p>
@@ -304,48 +317,50 @@ export default function PlayLobbyPage() {
             No active or waiting games yet. Find a rated match or create a room above.
           </p>
         ) : (
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Mode</th>
-                <th>Time Control</th>
-                <th>Players</th>
-                <th>Status</th>
-                <th>Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {activeGames.map((game) => (
-                <tr key={game.game_id}>
-                  <td>
-                    <strong>{game.room_code || (game.is_rated ? 'RATED' : 'ONLINE')}</strong>
-                  </td>
-                  <td>
-                    {formatTimeControl(
-                      game.time_control_category,
-                      game.initial_seconds,
-                      game.increment_seconds
-                    )}
-                  </td>
-                  <td>
-                    {game.white_player?.username || 'White'} vs{' '}
-                    {game.black_player?.username ||
-                      (game.mode === 'AI' ? 'Computer AI' : 'Waiting...')}
-                  </td>
-                  <td>
-                    <span className={`badge ${game.status === GAME_STATUS.ACTIVE ? 'badge-active' : ''}`}>
-                      {game.status}
-                    </span>
-                  </td>
-                  <td>
-                    <Link to={gameRoomPath(game.game_id)} className="btn btn-secondary">
-                      {game.status === GAME_STATUS.ACTIVE ? 'Resume' : 'Open Lobby'}
-                    </Link>
-                  </td>
+          <div className="table-scroll">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Mode</th>
+                  <th>Time Control</th>
+                  <th>Players</th>
+                  <th>Status</th>
+                  <th>Action</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {activeGames.map((game) => (
+                  <tr key={game.game_id}>
+                    <td>
+                      <strong>{game.room_code || (game.is_rated ? 'RATED' : 'ONLINE')}</strong>
+                    </td>
+                    <td>
+                      {formatTimeControl(
+                        game.time_control_category,
+                        game.initial_seconds,
+                        game.increment_seconds
+                      )}
+                    </td>
+                    <td>
+                      {game.white_player?.username || 'White'} vs{' '}
+                      {game.black_player?.username ||
+                        (game.mode === 'AI' ? 'Computer AI' : 'Waiting...')}
+                    </td>
+                    <td>
+                      <span className={`badge ${game.status === GAME_STATUS.ACTIVE ? 'badge-active' : ''}`}>
+                        {game.status}
+                      </span>
+                    </td>
+                    <td>
+                      <Link to={gameRoomPath(game.game_id)} className="btn btn-secondary">
+                        {game.status === GAME_STATUS.ACTIVE ? 'Resume' : 'Open Lobby'}
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
     </div>

@@ -11,14 +11,13 @@ import {
 } from '../app/constants'
 import { ROUTES } from '../app/routes'
 import AIAnalysisPanel from '../components/AIAnalysisPanel'
-import BoardThemeSelect from '../components/BoardThemeSelect'
 import ChessBoard from '../components/ChessBoard'
 import EvalBar from '../components/EvalBar'
 import GameReviewSummaryModal from '../components/GameReviewSummaryModal'
 import MoveMarkerBadge from '../components/MoveMarkerBadge'
 import OpeningBookPanel from '../components/OpeningBookPanel'
 import { useAuth } from '../context/AuthContext'
-import { DEFAULT_BOARD_THEME } from '../features/chess/boardThemes'
+import { useTheme } from '../context/ThemeContext'
 import { STARTING_FEN } from '../features/chess/fenUtils'
 import {
   formatOutcomeLabel,
@@ -136,7 +135,7 @@ export default function GameReplayPage() {
   const [plyIndex, setPlyIndex] = useState(0)
   const [isAutoPlaying, setIsAutoPlaying] = useState(false)
   const [flipped, setFlipped] = useState(false)
-  const [boardTheme, setBoardTheme] = useState(DEFAULT_BOARD_THEME)
+  const { boardTheme } = useTheme()
   const [analysisArrows, setAnalysisArrows] = useState([])
   const [openingInfo, setOpeningInfo] = useState(null)
   const [reviewData, setReviewData] = useState(null)
@@ -332,6 +331,21 @@ export default function GameReplayPage() {
     }
   }
 
+  const handleToggleFavorite = async () => {
+    if (!user || !record) {
+      return
+    }
+    setErrorMessage('')
+    try {
+      const response = record.is_favorite
+        ? await gamesApi.removeFavoriteGame(gameId)
+        : await gamesApi.saveFavoriteGame(gameId)
+      setRecord((previous) => (previous ? { ...previous, is_favorite: response.is_favorite } : previous))
+    } catch (error) {
+      setErrorMessage(error.message)
+    }
+  }
+
   const movePairs = groupMovesIntoPairs(record.moves)
 
   return (
@@ -404,7 +418,7 @@ export default function GameReplayPage() {
               onClick={runGameReview}
             >
               {isReviewing
-                ? 'Analyzing Game with Stockfish...'
+                ? 'Analyzing Game...'
                 : reviewData
                   ? '★ Re-run Game Review'
                   : '★ Run Game Review'}
@@ -550,6 +564,15 @@ export default function GameReplayPage() {
             >
               Flip
             </button>
+            {user && record.status === GAME_STATUS.COMPLETED && (
+              <button
+                type="button"
+                className={`btn ${record.is_favorite ? '' : 'btn-secondary'}`}
+                onClick={handleToggleFavorite}
+              >
+                {record.is_favorite ? '★ Saved' : '☆ Save'}
+              </button>
+            )}
             <button type="button" className="btn btn-secondary" onClick={handleDownloadPgn}>
               Download PGN
             </button>
@@ -557,12 +580,6 @@ export default function GameReplayPage() {
               {copiedShareLink ? 'Link Copied!' : 'Copy Share Link'}
             </button>
           </div>
-
-          <BoardThemeSelect
-            id="replay-board-theme"
-            value={boardTheme}
-            onChange={setBoardTheme}
-          />
 
           <AIAnalysisPanel
             fen={displayFen}

@@ -18,7 +18,6 @@ import {
 } from '../app/constants'
 import { gameReplayPath, ROUTES } from '../app/routes'
 import AIAnalysisPanel from '../components/AIAnalysisPanel'
-import BoardThemeSelect from '../components/BoardThemeSelect'
 import ChessBoard from '../components/ChessBoard'
 import EvalBar from '../components/EvalBar'
 import GameOverModal from '../components/GameOverModal'
@@ -26,7 +25,7 @@ import MoveListPanel from '../components/MoveListPanel'
 import OpeningBookPanel from '../components/OpeningBookPanel'
 import PromotionModal from '../components/PromotionModal'
 import { useAuth } from '../context/AuthContext'
-import { DEFAULT_BOARD_THEME } from '../features/chess/boardThemes'
+import { useTheme } from '../context/ThemeContext'
 import { isPromotionMove, parseFenBoard, STARTING_FEN } from '../features/chess/fenUtils'
 import { formatOutcomeLabel } from '../features/chess/gameFormatters'
 import { applyLocalMove } from '../features/chess/localChessRules'
@@ -92,7 +91,8 @@ export default function PlayAIPage() {
   const [coachMarkers, setCoachMarkers] = useState([])
   const [coachClassificationCounts, setCoachClassificationCounts] = useState({})
   const [summaryDismissed, setSummaryDismissed] = useState(false)
-  const [boardTheme, setBoardTheme] = useState(DEFAULT_BOARD_THEME)
+  const [premove, setPremove] = useState(null)
+  const { boardTheme } = useTheme()
   const [analysisArrows, setAnalysisArrows] = useState([])
   const [pendingPromotion, setPendingPromotion] = useState(null)
   const [isThinking, setIsThinking] = useState(false)
@@ -267,6 +267,31 @@ export default function PlayAIPage() {
     submitMove(fromSquare, toSquare)
   }
 
+  useEffect(() => {
+    if (!gameState || !premove) {
+      return
+    }
+    if (gameState.status !== GAME_STATUS.ACTIVE) {
+      setPremove(null)
+      return
+    }
+    if (isThinking || gameState.turn !== gameState.player_color) {
+      return
+    }
+    const legalMoves = gameState.legal_moves || []
+    if (legalMoves.length === 0) {
+      return
+    }
+    const baseUci = `${premove.from}${premove.to}`
+    const queenPromoUci = `${baseUci}q`
+    setPremove(null)
+    if (legalMoves.includes(baseUci)) {
+      submitMove(premove.from, premove.to)
+    } else if (legalMoves.includes(queenPromoUci)) {
+      submitMove(premove.from, premove.to, 'q')
+    }
+  }, [gameState, premove, isThinking])
+
   const handleCoachHint = async () => {
     if (!gameState || gameState.status !== GAME_STATUS.ACTIVE || isHintLoading || isThinking) {
       return
@@ -336,9 +361,9 @@ export default function PlayAIPage() {
         <div className="board-column">
           <div className="player-bar">
             <strong>
-              {coachMode ? 'AI Coach' : 'Stockfish AI'} ({previewRating} Elo)
+              {coachMode ? 'AI Coach' : 'Computer AI'} ({previewRating} Elo)
             </strong>
-            <span className="badge">{coachMode ? 'COACH' : 'STOCKFISH'}</span>
+            <span className="badge">{coachMode ? 'COACH' : 'AI'}</span>
           </div>
 
           <ChessBoard
@@ -384,7 +409,7 @@ export default function PlayAIPage() {
               <div className="ai-speech-bubble">
                 {coachMode
                   ? 'Welcome! I will evaluate your moves, explain mistakes, and coach you as we play.'
-                  : 'Pick a Stockfish rating and color, then hit Play to test yourself!'}
+                  : 'Pick an AI rating and color, then hit Play to test yourself!'}
                 {!user && (
                   <div className="ai-guest-note">
                     Guests can play 800 &amp; 1400 Elo.{' '}
@@ -513,15 +538,33 @@ export default function PlayAIPage() {
               isCheck={gameState.is_check}
               turn={gameState.turn}
               flipped={isFlipped}
-              interactive={isGameActive && !isThinking}
+              interactive={isGameActive}
               allowedColor={gameState.player_color}
               boardTheme={boardTheme}
+              enablePremoves
+              premove={premove}
+              onPremoveSet={setPremove}
               arrows={isPlayerTurn ? analysisArrows : []}
               moveMarkers={isCoachGame ? coachMarkers : []}
               onMoveAttempt={handleMoveAttempt}
             />
           </div>
         </div>
+
+        {premove && (
+          <div className="premove-banner">
+            <span>
+              Premove queued: <strong>{premove.from} → {premove.to}</strong>
+            </span>
+            <button
+              type="button"
+              className="btn btn-secondary notification-small-btn"
+              onClick={() => setPremove(null)}
+            >
+              Cancel
+            </button>
+          </div>
+        )}
 
         <div className="player-bar">
           <strong>{user ? user.username : 'Guest'}</strong>
@@ -640,12 +683,6 @@ export default function PlayAIPage() {
               </button>
             </div>
           )}
-
-          <BoardThemeSelect
-            id="ai-board-theme"
-            value={boardTheme}
-            onChange={setBoardTheme}
-          />
 
           <AIAnalysisPanel
             fen={gameState.current_fen}

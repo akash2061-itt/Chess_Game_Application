@@ -86,11 +86,28 @@ export default function ModerationPage() {
 
   return (
     <div>
+      <div className="page-banner">
+        <div className="page-banner-title">
+          <span className="page-banner-icon" aria-hidden="true">🛡️</span>
+          <div>
+            <h2>{isAdmin ? 'Moderation & Reports' : 'Player Reports'}</h2>
+            <p className="muted">
+              {isAdmin
+                ? 'Review misconduct reports and manage account suspensions.'
+                : 'Submit player reports and track their review status.'}
+            </p>
+          </div>
+        </div>
+        <span className={`badge ${isAdmin ? 'badge-active' : ''}`}>
+          {isAdmin ? 'ADMIN' : 'PLAYER'}
+        </span>
+      </div>
+
       {errorMessage && <div className="alert-error">{errorMessage}</div>}
       {feedbackMessage && <div className="alert-success">{feedbackMessage}</div>}
 
       <div className="card">
-        <h2 style={{ marginTop: 0 }}>Report a Player</h2>
+        <h3 style={{ marginTop: 0 }}>Report a Player</h3>
         <form onSubmit={handleSubmitReport}>
           <div className="form-group">
             <label htmlFor="rep-uid">Reported User ID</label>

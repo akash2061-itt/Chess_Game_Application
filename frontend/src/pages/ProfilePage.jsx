@@ -1,10 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { gameReplayPath, gameRoomPath, playerProfilePath, ROUTES } from '../app/routes'
+import ChessBoard from '../components/ChessBoard'
 import RatingChart, { SmoothSparkline } from '../components/RatingChart'
 import TrophyShowcase from '../components/TrophyShowcase'
 import { useAuth } from '../context/AuthContext'
-import { BOARD_THEMES, DEFAULT_BOARD_THEME } from '../features/chess/boardThemes'
+import { useTheme } from '../context/ThemeContext'
+import { APP_THEMES } from '../features/chess/appThemes'
+import { BOARD_THEMES } from '../features/chess/boardThemes'
+import { STARTING_FEN } from '../features/chess/fenUtils'
+import { SEASON_MODES } from '../features/chess/seasonalThemes'
 import { TIME_CONTROL_CATEGORIES } from '../features/chess/timeControlMeta'
 import {
   formatRatingDelta,
@@ -65,20 +70,6 @@ function formatJoinedDate(isoString) {
   })
 }
 
-function buildAchievements(stats, friendCount, trophyCount) {
-  const totalGames = stats?.total_games || 0
-  const wins = stats?.wins || 0
-  const peakRating = stats?.peak_rating || 1200
-  return [
-    { key: 'first_game', icon: '♟', title: 'First Match', detail: 'Play 1 game', unlocked: totalGames >= 1, color: '#81b64c' },
-    { key: 'first_win', icon: '⚡', title: 'First Victory', detail: 'Win 1 game', unlocked: wins >= 1, color: '#5c8bb0' },
-    { key: 'ten_games', icon: '🧩', title: 'Regular Player', detail: 'Play 10 games', unlocked: totalGames >= 10, color: '#e6912c' },
-    { key: 'rating_1250', icon: '📈', title: 'Rising Elo', detail: 'Reach 1250 rating', unlocked: peakRating >= 1250, color: '#1baca6' },
-    { key: 'social', icon: '🤝', title: 'Friendly Rival', detail: 'Add 1 friend', unlocked: friendCount >= 1, color: '#f0c15c' },
-    { key: 'trophy', icon: '🏆', title: 'Champion', detail: 'Win an e-trophy', unlocked: trophyCount >= 1, color: '#d8a25e' },
-  ]
-}
-
 function buildFormatSummaries(games) {
   const summaries = {}
   for (const card of TIME_CONTROL_CATEGORIES) {
@@ -114,6 +105,22 @@ function ProfileAvatar({ username, avatarUrl, size = 'lg' }) {
 export default function ProfilePage() {
   const navigate = useNavigate()
   const { user, setUser } = useAuth()
+  const {
+    boardTheme,
+    setBoardTheme,
+    appTheme,
+    setAppTheme,
+    seasonMode,
+    setSeasonMode,
+    activeSeason,
+    weatherTempC,
+    weatherLoading,
+    weatherError,
+    syncLocalWeather,
+    activeBoardThemeConfig,
+    activeAppThemeConfig,
+    activeSeasonConfig,
+  } = useTheme()
 
   const [activeTab, setActiveTab] = useState(TAB_OVERVIEW)
   const [stats, setStats] = useState(null)
@@ -173,12 +180,9 @@ export default function ProfilePage() {
 
   const trophies = user?.trophies || []
   const formatSummaries = useMemo(() => buildFormatSummaries(games), [games])
-  const achievements = useMemo(
-    () => buildAchievements(stats, friends.length, trophies.length),
-    [stats, friends.length, trophies.length]
-  )
+  const achievements = stats?.achievements || []
   const lastRatingDelta = stats?.recent_history?.[0]?.rating_delta ?? null
-  const activeThemePreview = BOARD_THEMES[DEFAULT_BOARD_THEME]
+  const activeThemePreview = activeBoardThemeConfig
 
   const selectedStatFormat = useMemo(
     () => STATS_FORMAT_OPTIONS.find((item) => item.key === statsFormat) || STATS_FORMAT_OPTIONS[0],
@@ -617,6 +621,13 @@ export default function ProfilePage() {
             <div className="card">
               <div className="section-header" style={{ marginBottom: '0.6rem' }}>
                 <h4 style={{ margin: 0 }}>Your Theme</h4>
+                <button
+                  type="button"
+                  className="notification-link-btn"
+                  onClick={() => setActiveTab(TAB_SETTINGS)}
+                >
+                  Change
+                </button>
               </div>
               <div className="prof-theme-preview">
                 {[0, 1, 2, 3, 4, 5].map((index) => (
@@ -632,7 +643,12 @@ export default function ProfilePage() {
                 ))}
               </div>
               <div className="muted" style={{ fontSize: '0.78rem', marginTop: '0.4rem' }}>
-                {activeThemePreview.label}
+                Board: <strong>{activeThemePreview.label}</strong> · App:{' '}
+                <strong>{activeAppThemeConfig.label}</strong> · Weather:{' '}
+                <strong>
+                  {activeSeasonConfig.icon} {activeSeasonConfig.label}
+                  {weatherTempC !== null ? ` (${weatherTempC}°C)` : ''}
+                </strong>
               </div>
             </div>
 
@@ -1013,9 +1029,131 @@ export default function ProfilePage() {
       )}
 
       {activeTab === TAB_SETTINGS && (
-        <div className="grid">
+        <div>
           <div className="card">
-            <h2 style={{ marginTop: 0 }}>Edit Profile</h2>
+            <div className="section-header" style={{ marginBottom: '0.75rem', flexWrap: 'wrap' }}>
+              <div>
+                <h2 style={{ margin: 0 }}>Theme &amp; Appearance</h2>
+                <p className="muted" style={{ margin: '0.2rem 0 0', fontSize: '0.88rem' }}>
+                  Changes save automatically and apply across every board, puzzle, replay, and page.
+                </p>
+              </div>
+              <span className="badge badge-active">Auto-saved</span>
+            </div>
+
+            <div className="theme-settings-layout">
+              <div className="theme-settings-controls">
+                <div style={{ marginBottom: '1.25rem' }}>
+                  <h4 style={{ margin: '0 0 0.6rem' }}>
+                    App Theme ({Object.keys(APP_THEMES).length} styles)
+                  </h4>
+                  <div className="theme-swatch-grid">
+                    {Object.entries(APP_THEMES).map(([themeKey, themeConfig]) => {
+                      const isActive = appTheme === themeKey
+                      return (
+                        <button
+                          key={themeKey}
+                          type="button"
+                          className={`theme-swatch-card ${isActive ? 'theme-swatch-active' : ''}`}
+                          onClick={() => setAppTheme(themeKey)}
+                        >
+                          <div className="theme-ui-swatches">
+                            <span style={{ backgroundColor: themeConfig.bg }} />
+                            <span style={{ backgroundColor: themeConfig.surface }} />
+                            <span style={{ backgroundColor: themeConfig.accent }} />
+                          </div>
+                          <span className="theme-swatch-label">{themeConfig.label}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+
+                <div>
+                  <h4 style={{ margin: '0 0 0.6rem' }}>
+                    Board Theme ({Object.keys(BOARD_THEMES).length} styles)
+                  </h4>
+                  <div className="theme-swatch-grid theme-board-grid">
+                    {Object.entries(BOARD_THEMES).map(([themeKey, themeConfig]) => {
+                      const isActive = boardTheme === themeKey
+                      return (
+                        <button
+                          key={themeKey}
+                          type="button"
+                          className={`theme-swatch-card ${isActive ? 'theme-swatch-active' : ''}`}
+                          onClick={() => setBoardTheme(themeKey)}
+                        >
+                          <div className="theme-mini-board">
+                            <span style={{ backgroundColor: themeConfig.lightSquare }} />
+                            <span style={{ backgroundColor: themeConfig.darkSquare }} />
+                            <span style={{ backgroundColor: themeConfig.darkSquare }} />
+                            <span style={{ backgroundColor: themeConfig.lightSquare }} />
+                          </div>
+                          <span className="theme-swatch-label">{themeConfig.label}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+                <div style={{ marginTop: '1.25rem' }}>
+                  <div className="section-header" style={{ marginBottom: '0.6rem', flexWrap: 'wrap' }}>
+                    <h4 style={{ margin: 0 }}>Weather &amp; Season Background</h4>
+                    <button
+                      type="button"
+                      className="btn btn-secondary notification-small-btn"
+                      disabled={weatherLoading}
+                      onClick={syncLocalWeather}
+                    >
+                      {weatherLoading ? 'Detecting...' : 'Detect Local Weather'}
+                    </button>
+                  </div>
+                  {weatherError && (
+                    <div className="alert-error" style={{ marginBottom: '0.65rem' }}>
+                      {weatherError}
+                    </div>
+                  )}
+                  <div className="theme-swatch-grid theme-season-grid">
+                    {Object.entries(SEASON_MODES).map(([modeKey, modeConfig]) => {
+                      const isActive = seasonMode === modeKey
+                      return (
+                        <button
+                          key={modeKey}
+                          type="button"
+                          className={`theme-swatch-card ${isActive ? 'theme-swatch-active' : ''}`}
+                          onClick={() => setSeasonMode(modeKey)}
+                        >
+                          <span className="theme-season-icon" aria-hidden="true">
+                            {modeConfig.icon}
+                          </span>
+                          <span className="theme-swatch-label">{modeConfig.label}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              <div className="theme-preview-column">
+                <h4 style={{ margin: '0 0 0.6rem' }}>Live Preview</h4>
+                <div className="dash-board-frame">
+                  <ChessBoard
+                    fen={STARTING_FEN}
+                    legalMoves={[]}
+                    interactive={false}
+                    boardTheme={boardTheme}
+                    onMoveAttempt={() => {}}
+                  />
+                </div>
+                <div className="muted" style={{ fontSize: '0.82rem', marginTop: '0.5rem' }}>
+                  {activeAppThemeConfig.label} · {activeBoardThemeConfig.label}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="grid">
+            <div className="card">
+              <h2 style={{ marginTop: 0 }}>Edit Profile</h2>
             <p className="muted">
               Email: {user?.email} · Rating: <strong>{user?.rating}</strong> Elo
             </p>
@@ -1099,6 +1237,7 @@ export default function ProfilePage() {
                 Update Password
               </button>
             </form>
+          </div>
           </div>
         </div>
       )}

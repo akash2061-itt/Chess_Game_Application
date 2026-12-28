@@ -168,8 +168,48 @@ class MyGamesHistoryView(APIView):
     permission_classes = [IsActivePlayer]
 
     def get(self, request):
-        history_rows = game_service.list_completed_games_for_user(request.user)
+        favorites_only = request.query_params.get("favorites", "").lower() in ("true", "1", "yes")
+        if favorites_only:
+            history_rows = game_service.list_favorite_games_for_user(request.user)
+        else:
+            history_rows = game_service.list_completed_games_for_user(request.user)
         return Response(history_rows, status=status.HTTP_200_OK)
+
+
+class MyFavoriteGamesView(APIView):
+    permission_classes = [IsActivePlayer]
+
+    def get(self, request):
+        return Response(
+            game_service.list_favorite_games_for_user(request.user),
+            status=status.HTTP_200_OK,
+        )
+
+
+class GameFavoriteView(APIView):
+    permission_classes = [IsActivePlayer]
+
+    def post(self, request, game_id):
+        try:
+            payload = game_service.set_favorite_game(
+                game_id=game_id,
+                user=request.user,
+                is_favorite=True,
+            )
+        except GameDomainError as error:
+            return map_domain_error_response(error)
+        return Response(payload, status=status.HTTP_200_OK)
+
+    def delete(self, request, game_id):
+        try:
+            payload = game_service.set_favorite_game(
+                game_id=game_id,
+                user=request.user,
+                is_favorite=False,
+            )
+        except GameDomainError as error:
+            return map_domain_error_response(error)
+        return Response(payload, status=status.HTTP_200_OK)
 
 
 class GameRecordView(APIView):
@@ -181,7 +221,10 @@ class GameRecordView(APIView):
         except GameDomainError as error:
             return map_domain_error_response(error)
 
-        return Response(game_service.build_game_record_payload(game), status=status.HTTP_200_OK)
+        return Response(
+            game_service.build_game_record_payload(game, requesting_user=request.user),
+            status=status.HTTP_200_OK,
+        )
 
 
 class GamePgnExportView(APIView):

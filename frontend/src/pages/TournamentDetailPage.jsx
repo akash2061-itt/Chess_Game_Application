@@ -4,7 +4,7 @@ import { CLIPBOARD_FEEDBACK_MS } from '../app/constants'
 import { ADMIN_ROLE, gameReplayPath, gameRoomPath, ROUTES } from '../app/routes'
 import ChessBoard from '../components/ChessBoard'
 import { useAuth } from '../context/AuthContext'
-import { DEFAULT_BOARD_THEME } from '../features/chess/boardThemes'
+import { useTheme } from '../context/ThemeContext'
 import { STARTING_FEN } from '../features/chess/fenUtils'
 import { getTimeControlMeta } from '../features/chess/timeControlMeta'
 import {
@@ -128,6 +128,7 @@ function MatchPlayerSlot({ player, colorSquare, rating, outcome, isByeSlot = fal
 export default function TournamentDetailPage() {
   const { tournamentId } = useParams()
   const { user } = useAuth()
+  const { boardTheme } = useTheme()
   const isAdmin = user?.role === ADMIN_ROLE
   const autoSwitchedTabRef = useRef(false)
 
@@ -425,7 +426,7 @@ export default function TournamentDetailPage() {
               fen={STARTING_FEN}
               legalMoves={[]}
               interactive={false}
-              boardTheme={DEFAULT_BOARD_THEME}
+              boardTheme={boardTheme}
               onMoveAttempt={() => {}}
             />
             <div className="player-bar">

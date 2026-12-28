@@ -3,25 +3,21 @@ import { Link } from 'react-router-dom'
 import { GAME_RESULT, GAME_STATUS, MILLISECONDS_PER_SECOND } from '../app/constants'
 import { ROUTES } from '../app/routes'
 import AIAnalysisPanel from '../components/AIAnalysisPanel'
-import BoardThemeSelect from '../components/BoardThemeSelect'
 import ChessBoard from '../components/ChessBoard'
 import GameClock from '../components/GameClock'
 import GameOverModal from '../components/GameOverModal'
 import MoveListPanel from '../components/MoveListPanel'
 import OpeningBookPanel from '../components/OpeningBookPanel'
 import PromotionModal from '../components/PromotionModal'
-import { DEFAULT_BOARD_THEME } from '../features/chess/boardThemes'
+import { useTheme } from '../context/ThemeContext'
 import { isPromotionMove, parseFenBoard, STARTING_FEN } from '../features/chess/fenUtils'
 import { formatOutcomeLabel } from '../features/chess/gameFormatters'
 import { applyLocalMove, getLocalLegalMoves } from '../features/chess/localChessRules'
 import { buildCoachMoveMarkers } from '../features/chess/moveMarkers'
+import { gamesApi } from '../services/gamesApi'
 import { puzzlesApi } from '../services/puzzlesApi'
 
-const LOCAL_TIME_CONTROLS = [
-  { label: 'No Clock', initialSeconds: 0, incrementSeconds: 0 },
-  { label: '3 + 2 Blitz', initialSeconds: 180, incrementSeconds: 2 },
-  { label: '10 + 0 Rapid', initialSeconds: 600, incrementSeconds: 0 },
-]
+const NO_CLOCK_CONTROL = { label: 'No Clock', initialSeconds: 0, incrementSeconds: 0 }
 
 function createInitialLocalState(timeControl) {
   const initialMs = timeControl.initialSeconds * MILLISECONDS_PER_SECOND
@@ -45,10 +41,35 @@ function createInitialLocalState(timeControl) {
 }
 
 export default function LocalGamePage() {
-  const [selectedControl, setSelectedControl] = useState(LOCAL_TIME_CONTROLS[1])
-  const [gameState, setGameState] = useState(() => createInitialLocalState(LOCAL_TIME_CONTROLS[1]))
+  const [timeControls, setTimeControls] = useState([NO_CLOCK_CONTROL])
+  const [selectedControl, setSelectedControl] = useState(NO_CLOCK_CONTROL)
+  const [gameState, setGameState] = useState(() => createInitialLocalState(NO_CLOCK_CONTROL))
+
+  useEffect(() => {
+    let active = true
+    gamesApi
+      .fetchTimeControls()
+      .then((presets) => {
+        if (!active || !Array.isArray(presets) || presets.length === 0) {
+          return
+        }
+        const options = [
+          NO_CLOCK_CONTROL,
+          ...presets.slice(0, 6).map((preset) => ({
+            label: `${preset.label} ${preset.category.charAt(0) + preset.category.slice(1).toLowerCase()}`,
+            initialSeconds: preset.initial_seconds,
+            incrementSeconds: preset.increment_seconds,
+          })),
+        ]
+        setTimeControls(options)
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [])
   const [flipped, setFlipped] = useState(false)
-  const [boardTheme, setBoardTheme] = useState(DEFAULT_BOARD_THEME)
+  const { boardTheme } = useTheme()
   const [analysisArrows, setAnalysisArrows] = useState([])
   const [openingInfo, setOpeningInfo] = useState(null)
   const [pendingPromotion, setPendingPromotion] = useState(null)
@@ -250,7 +271,7 @@ export default function LocalGamePage() {
           </p>
 
           <div className="row-actions" style={{ marginBottom: '0.75rem' }}>
-            {LOCAL_TIME_CONTROLS.map((control) => (
+            {timeControls.map((control) => (
               <button
                 key={control.label}
                 type="button"
@@ -279,12 +300,6 @@ export default function LocalGamePage() {
               </button>
             </div>
           )}
-
-          <BoardThemeSelect
-            id="local-board-theme"
-            value={boardTheme}
-            onChange={setBoardTheme}
-          />
 
           <div className="row-actions" style={{ marginBottom: '0.75rem' }}>
             <button

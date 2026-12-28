@@ -16,6 +16,11 @@ export const gamesApi = {
     postRequest(API_ENDPOINTS.GAMES.JOIN, { room_code: roomCode }),
   fetchActiveGames: () => apiRequest(API_ENDPOINTS.GAMES.ACTIVE),
   fetchMyGames: () => apiRequest(API_ENDPOINTS.USERS.MY_GAMES),
+  fetchMyFavoriteGames: () => apiRequest(API_ENDPOINTS.USERS.MY_FAVORITE_GAMES),
+  saveFavoriteGame: (gameId) =>
+    apiRequest(API_ENDPOINTS.GAMES.FAVORITE(gameId), { method: HTTP_POST }),
+  removeFavoriteGame: (gameId) =>
+    apiRequest(API_ENDPOINTS.GAMES.FAVORITE(gameId), { method: 'DELETE' }),
   fetchGame: (gameId) => apiRequest(API_ENDPOINTS.GAMES.DETAIL(gameId)),
   fetchGameRecord: (gameId) =>
     apiRequest(API_ENDPOINTS.GAMES.RECORD(gameId), { auth: Boolean(getStoredToken()) }),

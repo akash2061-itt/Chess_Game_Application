@@ -3,11 +3,11 @@ import { Link } from 'react-router-dom'
 import { Chess } from 'chess.js'
 import { PLAYER_COLOR, PUZZLE_HISTORY_DISPLAY_LIMIT } from '../app/constants'
 import { ROUTES } from '../app/routes'
-import BoardThemeSelect from '../components/BoardThemeSelect'
 import ChessBoard from '../components/ChessBoard'
 import PromotionModal from '../components/PromotionModal'
+import PuzzleBattlePanel from '../components/PuzzleBattlePanel'
 import { useAuth } from '../context/AuthContext'
-import { DEFAULT_BOARD_THEME } from '../features/chess/boardThemes'
+import { useTheme } from '../context/ThemeContext'
 import { isPromotionMove, parseFenBoard } from '../features/chess/fenUtils'
 import { buildMoveArrow } from '../features/chess/moveMarkers'
 import {
@@ -31,18 +31,17 @@ const RUSH_VARIANT_OPTIONS = [
 ]
 
 const RUSH_MAX_STRIKES = 3
-const BATTLE_TARGET_SCORE = 5
-const BATTLE_DURATION_SECONDS = 180
 const DAILY_GOAL_DEFAULT = 3
 const SPRINT_ADVANCE_DELAY_MS = 700
 const SPRINT_WRONG_ADVANCE_DELAY_MS = 1200
+const BATTLE_POLL_INTERVAL_MS = 1500
 const REFUTATION_ARROW_COLOR = 'rgba(250, 65, 45, 0.9)'
 
 const PUZZLE_MENU_ITEMS = [
   { key: MODE_PUZZLES, icon: '🧩', label: 'Puzzles', subtitle: 'Practice all puzzles' },
   { key: MODE_DAILY, icon: '📅', label: 'Daily Puzzle', subtitle: "Today's featured tactic" },
   { key: MODE_RUSH, icon: '🔥', label: 'Puzzle Rush', subtitle: '3m · 5m · Survival' },
-  { key: MODE_BATTLE, icon: '⚔', label: 'Puzzle Battle', subtitle: `Solve ${BATTLE_TARGET_SCORE} in 3:00` },
+  { key: MODE_BATTLE, icon: '⚔', label: 'Puzzle Battle', subtitle: 'Online 1v1 · 3 strikes' },
   { key: MODE_CUSTOM, icon: '🎯', label: 'Custom Puzzles', subtitle: 'Filter by theme & level' },
 ]
 
@@ -82,12 +81,15 @@ export default function DailyPuzzlePage() {
   const [attemptResult, setAttemptResult] = useState(null)
   const [showHint, setShowHint] = useState(false)
   const [showMilestoneBanner, setShowMilestoneBanner] = useState(false)
-  const [boardTheme, setBoardTheme] = useState(DEFAULT_BOARD_THEME)
+  const { boardTheme } = useTheme()
   const [pendingPromotion, setPendingPromotion] = useState(null)
   const [displayFen, setDisplayFen] = useState('')
   const [lastMoveUci, setLastMoveUci] = useState('')
   const [moveSequence, setMoveSequence] = useState([])
   const [activeLegalMoves, setActiveLegalMoves] = useState([])
+  const [battle, setBattle] = useState(null)
+  const [battleBusy, setBattleBusy] = useState(false)
+  const [battleWaitSeconds, setBattleWaitSeconds] = useState(0)
   const [activeTurnOverride, setActiveTurnOverride] = useState(null)
   const [elapsedSeconds, setElapsedSeconds] = useState(0)
   const [isTransitioning, setIsTransitioning] = useState(false)
@@ -260,9 +262,54 @@ export default function DailyPuzzlePage() {
     })
   }, [allPuzzles, difficultyFilter, themeFilter])
 
-  const isSprintMode = mode === MODE_RUSH || mode === MODE_BATTLE
+  useEffect(() => {
+    if (mode !== MODE_BATTLE || !battle || !user) {
+      return undefined
+    }
+    if (battle.status !== 'WAITING' && battle.status !== 'ACTIVE') {
+      return undefined
+    }
+    const intervalId = window.setInterval(async () => {
+      try {
+        const nextBattle = await puzzlesApi.fetchBattle(battle.id)
+        setBattle((previous) => {
+          if (
+            previous &&
+            nextBattle.status === 'ACTIVE' &&
+            previous.status === 'WAITING'
+          ) {
+            setAttemptResult(null)
+            setPuzzleStepKey((k) => k + 1)
+          }
+          return nextBattle
+        })
+      } catch {
+        return
+      }
+    }, BATTLE_POLL_INTERVAL_MS)
+    return () => window.clearInterval(intervalId)
+  }, [mode, battle?.id, battle?.status, user])
+
+  useEffect(() => {
+    if (mode !== MODE_BATTLE || battle?.status !== 'WAITING') {
+      setBattleWaitSeconds(0)
+      return undefined
+    }
+    const timerId = window.setInterval(() => {
+      setBattleWaitSeconds((previous) => previous + 1)
+    }, 1000)
+    return () => window.clearInterval(timerId)
+  }, [mode, battle?.status])
+
+  const isSprintMode = mode === MODE_RUSH
 
   const activePuzzle = useMemo(() => {
+    if (mode === MODE_BATTLE) {
+      if (battle?.status === 'ACTIVE' && battle.current_puzzle) {
+        return battle.current_puzzle
+      }
+      return null
+    }
     if (mode === MODE_DAILY) {
       return dailyPuzzle
     }
@@ -277,7 +324,7 @@ export default function DailyPuzzlePage() {
       return null
     }
     return pool[puzzleIndex % pool.length]
-  }, [mode, isSprintMode, dailyPuzzle, sprintQueue, filteredPuzzles, allPuzzles, puzzleIndex])
+  }, [mode, battle, isSprintMode, dailyPuzzle, sprintQueue, filteredPuzzles, allPuzzles, puzzleIndex])
 
   useEffect(() => {
     if (activePuzzle) {
@@ -367,9 +414,7 @@ export default function DailyPuzzlePage() {
     setSprintQueue(freshQueue)
     setPuzzleIndex(0)
     setPuzzleStepKey((k) => k + 1)
-    setSprintSecondsLeft(
-      mode === MODE_BATTLE ? BATTLE_DURATION_SECONDS : activeRushOption.durationSeconds
-    )
+    setSprintSecondsLeft(activeRushOption.durationSeconds)
     setSprintScore(0)
     setSprintStrikes(0)
     setSprintFinished(false)
@@ -438,6 +483,56 @@ export default function DailyPuzzlePage() {
     }
   }
 
+  const handleJoinBattleQueue = async () => {
+    if (!user || battleBusy) {
+      return
+    }
+    setBattleBusy(true)
+    setErrorMessage('')
+    setAttemptResult(null)
+    try {
+      const nextBattle = await puzzlesApi.joinBattleQueue()
+      setBattle(nextBattle)
+      setPuzzleStepKey((k) => k + 1)
+    } catch (error) {
+      setErrorMessage(error.message)
+    } finally {
+      setBattleBusy(false)
+    }
+  }
+
+  const handleLeaveBattleQueue = async () => {
+    if (!user || battleBusy) {
+      return
+    }
+    setBattleBusy(true)
+    setErrorMessage('')
+    try {
+      await puzzlesApi.leaveBattleQueue()
+      setBattle(null)
+    } catch (error) {
+      setErrorMessage(error.message)
+    } finally {
+      setBattleBusy(false)
+    }
+  }
+
+  const handleResignBattle = async () => {
+    if (!user || !battle || battleBusy) {
+      return
+    }
+    setBattleBusy(true)
+    setErrorMessage('')
+    try {
+      const updated = await puzzlesApi.resignBattle(battle.id)
+      setBattle(updated)
+    } catch (error) {
+      setErrorMessage(error.message)
+    } finally {
+      setBattleBusy(false)
+    }
+  }
+
   const submitMove = async (fromSquare, toSquare, promotion = '') => {
     if (!activePuzzle || isTransitioning || isDailyLimitLocked) {
       return
@@ -447,6 +542,55 @@ export default function DailyPuzzlePage() {
     setLastMoveUci(uciMove)
     setErrorMessage('')
     try {
+      if (mode === MODE_BATTLE) {
+        if (!battle || battle.status !== 'ACTIVE' || battle.you?.finished) {
+          return
+        }
+        const response = await puzzlesApi.submitBattleMove(
+          battle.id,
+          candidateSequence.length > 1 ? candidateSequence : uciMove
+        )
+        const result = response.attempt
+        setAttemptResult(result)
+        if (result.status === 'CONTINUE') {
+          applyMoveToDisplayFen(displayFen || activePuzzle.fen, fromSquare, toSquare, promotion)
+          const nextSequence = result.opponent_best_move_uci
+            ? [...candidateSequence, result.opponent_best_move_uci]
+            : candidateSequence
+          setMoveSequence(nextSequence)
+          setIsTransitioning(true)
+          advanceTimerRef.current = window.setTimeout(() => {
+            if (result.next_fen) {
+              setDisplayFen(result.next_fen)
+            }
+            if (result.opponent_best_move_uci) {
+              setLastMoveUci(result.opponent_best_move_uci)
+            }
+            if (Array.isArray(result.next_legal_moves)) {
+              setActiveLegalMoves(result.next_legal_moves)
+            }
+            if (result.next_turn) {
+              setActiveTurnOverride(result.next_turn)
+            }
+            setIsTransitioning(false)
+          }, 480)
+          return
+        }
+        if (result.move_san || result.correct) {
+          applyMoveToDisplayFen(displayFen || activePuzzle.fen, fromSquare, toSquare, promotion)
+        }
+        const delayMs = result.correct ? SPRINT_ADVANCE_DELAY_MS : SPRINT_WRONG_ADVANCE_DELAY_MS
+        setIsTransitioning(true)
+        advanceTimerRef.current = window.setTimeout(() => {
+          setBattle(response.battle)
+          setAttemptResult(null)
+          setMoveSequence([])
+          setPuzzleStepKey((k) => k + 1)
+          setIsTransitioning(false)
+        }, delayMs)
+        return
+      }
+
       const result = await puzzlesApi.submitAttempt(
         activePuzzle.id,
         candidateSequence.length > 1 ? candidateSequence : uciMove,
@@ -499,17 +643,10 @@ export default function DailyPuzzlePage() {
         if (isSprintMode && sprintActive) {
           const nextScore = sprintScore + 1
           setSprintScore(nextScore)
-          if (mode === MODE_BATTLE && nextScore >= BATTLE_TARGET_SCORE) {
-            setIsTransitioning(true)
-            advanceTimerRef.current = window.setTimeout(() => {
-              finishSprintRun(nextScore, sprintStrikes)
-            }, SPRINT_ADVANCE_DELAY_MS)
-          } else {
-            setIsTransitioning(true)
-            advanceTimerRef.current = window.setTimeout(() => {
-              advanceSprintQueue()
-            }, SPRINT_ADVANCE_DELAY_MS)
-          }
+          setIsTransitioning(true)
+          advanceTimerRef.current = window.setTimeout(() => {
+            advanceSprintQueue()
+          }, SPRINT_ADVANCE_DELAY_MS)
         }
       } else if (isSprintMode && sprintActive && result.move_san) {
         const nextStrikes = sprintStrikes + 1
@@ -589,7 +726,8 @@ export default function DailyPuzzlePage() {
     !isDailyLimitLocked &&
     !attemptResult?.correct &&
     (attemptResult?.status === 'CONTINUE' || !attemptResult?.opponent_best_move_uci) &&
-    (!isSprintMode || (sprintActive && !sprintFinished))
+    (!isSprintMode || (sprintActive && !sprintFinished)) &&
+    (mode !== MODE_BATTLE || (battle?.status === 'ACTIVE' && !battle?.you?.finished))
   const coachText = isDailyLimitLocked
     ? `Daily limit reached (${dailyGoalValue}/${dailyGoalValue})! Come back tomorrow, or switch to Puzzles / Puzzle Rush to keep training.`
     : attemptResult?.coach_message ||
@@ -625,7 +763,25 @@ export default function DailyPuzzlePage() {
         <div className="board-column" style={{ position: 'relative' }}>
           {!activePuzzle ? (
             <div className="card">
-              {errorMessage ? (
+              {mode === MODE_BATTLE ? (
+                <div style={{ textAlign: 'center', padding: '2rem 1rem' }}>
+                  <div style={{ fontSize: '2.5rem', marginBottom: '0.5rem' }}>⚔</div>
+                  <h3 style={{ margin: '0 0 0.4rem' }}>
+                    {battle?.status === 'WAITING'
+                      ? 'Waiting for an online opponent...'
+                      : battle?.status === 'COMPLETED'
+                        ? 'Battle Finished'
+                        : 'Online 1v1 Puzzle Battle'}
+                  </h3>
+                  <p className="muted" style={{ margin: 0 }}>
+                    {battle?.status === 'WAITING'
+                      ? 'As soon as another player joins the queue, both boards start together on the same puzzles.'
+                      : battle?.status === 'COMPLETED'
+                        ? 'Check your final score on the right or queue up for another live battle.'
+                        : 'Matches two online players on the same puzzle queue. 3-minute clock · 3 strikes.'}
+                  </p>
+                </div>
+              ) : errorMessage ? (
                 <div className="alert-error">{errorMessage}</div>
               ) : (
                 <p className="muted" style={{ margin: 0 }}>
@@ -680,7 +836,20 @@ export default function DailyPuzzlePage() {
         </div>
 
         <div className="side-column">
-          {mode === MODE_RUSH && !sprintActive ? (
+          {mode === MODE_BATTLE ? (
+            <PuzzleBattlePanel
+              user={user}
+              battle={battle}
+              battleWaitSeconds={battleWaitSeconds}
+              isBusy={battleBusy}
+              attemptResult={attemptResult}
+              coachText={coachText}
+              errorMessage={errorMessage}
+              onJoinQueue={handleJoinBattleQueue}
+              onLeaveQueue={handleLeaveBattleQueue}
+              onResign={handleResignBattle}
+            />
+          ) : mode === MODE_RUSH && !sprintActive ? (
             <div className="card rush-panel">
               <div className="rush-header">
                 <span style={{ fontSize: '1.6rem' }}>🔥</span>
@@ -780,12 +949,6 @@ export default function DailyPuzzlePage() {
                 </div>
               )}
 
-              <BoardThemeSelect
-                id="puzzle-board-theme"
-                value={boardTheme}
-                onChange={setBoardTheme}
-                marginBottom={0}
-              />
               {(mode === MODE_PUZZLES || mode === MODE_CUSTOM) && (
                 <button
                   type="button"
@@ -793,7 +956,7 @@ export default function DailyPuzzlePage() {
                   disabled={isGenerating}
                   onClick={handleGenerateFresh}
                 >
-                  {isGenerating ? 'Fetching...' : '+ Fetch Real Puzzles (Lichess)'}
+                  {isGenerating ? 'Fetching...' : '+ Fetch New Puzzles'}
                 </button>
               )}
             </div>
@@ -918,7 +1081,6 @@ export default function DailyPuzzlePage() {
                     <span className="muted">Score</span>
                     <strong style={{ color: 'var(--accent)' }}>
                       {sprintScore}
-                      {mode === MODE_BATTLE ? ` / ${BATTLE_TARGET_SCORE}` : ''}
                     </strong>
                   </div>
                   <div className="puzzle-sprint-stat">
@@ -935,18 +1097,8 @@ export default function DailyPuzzlePage() {
               {errorMessage && <div className="alert-error">{errorMessage}</div>}
 
               {sprintFinished && (
-                <div
-                  className={
-                    mode === MODE_BATTLE && sprintScore >= BATTLE_TARGET_SCORE
-                      ? 'alert-success'
-                      : 'alert-error'
-                  }
-                >
-                  {mode === MODE_BATTLE && sprintScore >= BATTLE_TARGET_SCORE
-                    ? `Victory! You solved ${sprintScore} puzzles in ${formatTimer(
-                        BATTLE_DURATION_SECONDS - sprintSecondsLeft
-                      )}.`
-                    : `Run Over — Final Score: ${sprintScore}`}
+                <div className="alert-error">
+                  Run Over — Final Score: {sprintScore}
                 </div>
               )}
 
@@ -963,73 +1115,65 @@ export default function DailyPuzzlePage() {
                 </div>
               )}
 
-              <div className="puzzle-action-bar">
-                {isSprintMode && !sprintActive ? (
+              {isSprintMode && !sprintActive ? (
+                <button
+                  type="button"
+                  className="btn battle-full-btn"
+                  disabled={allPuzzles.length === 0}
+                  onClick={startSprint}
+                >
+                  {sprintFinished ? 'Play Again' : `Start ${currentMenu.label}`}
+                </button>
+              ) : (
+                <div className="puzzle-action-bar">
                   <button
                     type="button"
-                    className="btn tourn-cta-btn"
-                    disabled={allPuzzles.length === 0}
-                    onClick={startSprint}
+                    className={`btn ${
+                      attemptResult && !attemptResult.correct && attemptResult.opponent_best_move_uci
+                        ? ''
+                        : 'btn-secondary'
+                    }`}
+                    title="Try Again"
+                    onClick={() => {
+                      if (!activePuzzle) {
+                        return
+                      }
+                      clearPendingAdvance()
+                      setIsTransitioning(false)
+                      setAttemptResult(null)
+                      setMoveSequence([])
+                      setActiveLegalMoves(activePuzzle.legal_moves || [])
+                      setActiveTurnOverride(null)
+                      setDisplayFen(activePuzzle.fen)
+                      setLastMoveUci('')
+                      setShowMilestoneBanner(false)
+                    }}
                   >
-                    {sprintFinished ? 'Play Again' : `Start ${currentMenu.label}`}
+                    ↺
                   </button>
-                ) : (
-                  <>
-                    <button
-                      type="button"
-                      className={`btn ${
-                        attemptResult && !attemptResult.correct && attemptResult.opponent_best_move_uci
-                          ? ''
-                          : 'btn-secondary'
-                      }`}
-                      title="Try Again"
-                      onClick={() => {
-                        if (!activePuzzle) {
-                          return
-                        }
-                        clearPendingAdvance()
-                        setIsTransitioning(false)
-                        setAttemptResult(null)
-                        setMoveSequence([])
-                        setActiveLegalMoves(activePuzzle.legal_moves || [])
-                        setActiveTurnOverride(null)
-                        setDisplayFen(activePuzzle.fen)
-                        setLastMoveUci('')
-                        setShowMilestoneBanner(false)
-                      }}
-                    >
-                      ↺
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-secondary"
-                      title="Show Hint"
-                      onClick={() => setShowHint((visible) => !visible)}
-                    >
-                      🔍
-                    </button>
-                    <button
-                      type="button"
-                      className="btn puzzle-next-btn"
-                      onClick={handleNextPuzzle}
-                      title={isDailyLimitLocked ? 'Play Unlimited Puzzles' : 'Next Puzzle'}
-                    >
-                      {mode === MODE_DAILY
-                        ? isDailyLimitLocked
-                          ? 'Play Puzzles ›'
-                          : 'Next ›'
-                        : '›'}
-                    </button>
-                  </>
-                )}
-              </div>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    title="Show Hint"
+                    onClick={() => setShowHint((visible) => !visible)}
+                  >
+                    🔍
+                  </button>
+                  <button
+                    type="button"
+                    className="btn puzzle-next-btn"
+                    onClick={handleNextPuzzle}
+                    title={isDailyLimitLocked ? 'Play Unlimited Puzzles' : 'Next Puzzle'}
+                  >
+                    {mode === MODE_DAILY
+                      ? isDailyLimitLocked
+                        ? 'Play Puzzles ›'
+                        : 'Next ›'
+                      : '›'}
+                  </button>
+                </div>
+              )}
 
-              <BoardThemeSelect
-                id="puzzle-board-theme"
-                value={boardTheme}
-                onChange={setBoardTheme}
-                marginBottom={0}
-              />
               {(mode === MODE_PUZZLES || mode === MODE_CUSTOM) && (
                 <button
                   type="button"
@@ -1037,13 +1181,13 @@ export default function DailyPuzzlePage() {
                   disabled={isGenerating}
                   onClick={handleGenerateFresh}
                 >
-                  {isGenerating ? 'Fetching...' : '+ Fetch Real Puzzles (Lichess)'}
+                  {isGenerating ? 'Fetching...' : '+ Fetch New Puzzles'}
                 </button>
               )}
             </div>
           )}
 
-          {!sprintActive && history.attempts.length > 0 && (
+          {!sprintActive && mode !== MODE_BATTLE && history.attempts.length > 0 && (
             <div className="card">
               <h3 style={{ marginTop: 0 }}>My Puzzle History</h3>
               <p className="muted" style={{ marginTop: 0 }}>

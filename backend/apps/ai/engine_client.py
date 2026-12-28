@@ -1,10 +1,12 @@
 import os
+import shutil
 from abc import ABC, abstractmethod
 
 import chess
 import chess.engine
 from django.conf import settings
 
+from config.chess_constants import CENTER_SQUARES, PIECE_VALUES_CP as PIECE_VALUES
 from config.constants import (
     AI_ANALYSIS_DEPTH,
     AI_ANALYSIS_TIME_LIMIT_SECONDS,
@@ -27,16 +29,6 @@ from config.constants import (
 
 DIFFICULTY_CONFIG_MAP = {item["key"]: item for item in AI_DIFFICULTY_SETTINGS}
 
-PIECE_VALUES = {
-    chess.PAWN: 100,
-    chess.KNIGHT: 320,
-    chess.BISHOP: 330,
-    chess.ROOK: 500,
-    chess.QUEEN: 900,
-    chess.KING: 20000,
-}
-
-CENTER_SQUARES = (chess.E4, chess.D4, chess.E5, chess.D5)
 CHECK_BONUS_SCORE = 35
 CENTER_CONTROL_BONUS = 18
 CHECKMATE_SCORE = 100000
@@ -130,11 +122,11 @@ def _evaluate_material_and_center(board: chess.Board, perspective_color: bool) -
 
 class StockfishEngineClient(IChessEngineClient):
     def __init__(self, executable_path: str | None = None):
-        self.executable_path = (
-            executable_path
-            if executable_path is not None
-            else getattr(settings, "STOCKFISH_PATH", "").strip()
-        )
+        if executable_path is not None:
+            self.executable_path = executable_path
+            return
+        configured_path = getattr(settings, "STOCKFISH_PATH", "").strip()
+        self.executable_path = configured_path or (shutil.which("stockfish") or "")
 
     @property
     def engine_name(self) -> str:

@@ -10,6 +10,7 @@ import {
   formatTimeLabel,
   resolveTournamentEndIso,
 } from '../features/tournaments/tournamentFormatters'
+import { gamesApi } from '../services/gamesApi'
 import { tournamentsApi } from '../services/tournamentsApi'
 
 const TROPHY_ICON_OPTIONS = ['🏆', '🥇', '👑', '🎖', '⚔', '💎']
@@ -44,16 +45,6 @@ const FORMAT_CARDS = [
     icon: '♟',
     description: 'Every player meets every other opponent exactly once for balanced standings.',
   },
-]
-
-const TIME_CONTROL_OPTIONS = [
-  { label: '1 min', initialSeconds: 60, incrementSeconds: 0 },
-  { label: '3 min', initialSeconds: 180, incrementSeconds: 0 },
-  { label: '3 + 2', initialSeconds: 180, incrementSeconds: 2 },
-  { label: '5 min', initialSeconds: 300, incrementSeconds: 0 },
-  { label: '10 min', initialSeconds: 600, incrementSeconds: 0 },
-  { label: '15 + 10', initialSeconds: 900, incrementSeconds: 10 },
-  { label: '30 min', initialSeconds: 1800, incrementSeconds: 0 },
 ]
 
 const DURATION_OPTIONS = [
@@ -92,6 +83,7 @@ export default function TournamentsPage() {
 
   const [activeTab, setActiveTab] = useState(TAB_CURRENT)
   const [tournaments, setTournaments] = useState([])
+  const [timeControlOptions, setTimeControlOptions] = useState([])
   const [searchQuery, setSearchQuery] = useState('')
   const [typeFilter, setTypeFilter] = useState('')
   const [formatFilter, setFormatFilter] = useState('')
@@ -116,8 +108,20 @@ export default function TournamentsPage() {
 
   const loadTournaments = useCallback(async () => {
     try {
-      const data = await tournamentsApi.fetchTournaments()
+      const [data, presets] = await Promise.all([
+        tournamentsApi.fetchTournaments(),
+        gamesApi.fetchTimeControls(),
+      ])
       setTournaments(data)
+      if (Array.isArray(presets) && presets.length > 0) {
+        setTimeControlOptions(
+          presets.map((preset) => ({
+            label: preset.label,
+            initialSeconds: preset.initial_seconds,
+            incrementSeconds: preset.increment_seconds,
+          }))
+        )
+      }
     } catch (error) {
       setErrorMessage(error.message)
     }
@@ -163,7 +167,13 @@ export default function TournamentsPage() {
     event.preventDefault()
     setErrorMessage('')
     setCreating(true)
-    const selectedControl = TIME_CONTROL_OPTIONS[Number(timeControlIndex)] || TIME_CONTROL_OPTIONS[2]
+    const selectedControl =
+      timeControlOptions[Number(timeControlIndex)] || timeControlOptions[0]
+    if (!selectedControl) {
+      setErrorMessage('Time control presets are still loading. Please try again.')
+      setCreating(false)
+      return
+    }
     const parsedDate = new Date(`${startDate}T${startHour}:${startMinute}:00`)
     if (Number.isNaN(parsedDate.getTime())) {
       setErrorMessage('Please enter a valid start date and time.')
@@ -629,7 +639,7 @@ export default function TournamentsPage() {
                     value={timeControlIndex}
                     onChange={(event) => setTimeControlIndex(event.target.value)}
                   >
-                    {TIME_CONTROL_OPTIONS.map((option, index) => (
+                    {timeControlOptions.map((option, index) => (
                       <option key={option.label} value={index}>
                         {option.label}
                       </option>

@@ -173,28 +173,164 @@ class SocialService:
         completed_games = Game.objects.filter(
             Q(white_player=target) | Q(black_player=target),
             status=Game.Status.COMPLETED,
-        )
+        ).select_related("white_player", "black_player", "winner")
         wins = completed_games.filter(winner=target).count()
+        draws = completed_games.filter(result=Game.Result.DRAW).count()
         total_games = completed_games.count()
+        losses = max(0, total_games - wins - draws)
+        win_rate = round((wins / total_games) * 100, 1) if total_games > 0 else 0.0
+        active_games_count = Game.objects.filter(
+            Q(white_player=target) | Q(black_player=target),
+            status=Game.Status.ACTIVE,
+        ).count()
+
+        from apps.learning.models import PuzzleAttempt
+        from apps.ratings.models import RatingHistory
         from apps.tournaments.services import serialize_trophy
 
         trophies = [
             serialize_trophy(trophy)
             for trophy in target.trophies.select_related("tournament")
         ]
+
+        history_qs = list(
+            RatingHistory.objects.filter(player=target)
+            .order_by("-created_at")[:50]
+        )
+        peak_rating = max(
+            [target.rating, *[entry.new_rating for entry in history_qs]],
+            default=target.rating,
+        )
+        rating_history_payload = [
+            {
+                "id": entry.id,
+                "time_control_category": entry.time_control_category,
+                "new_rating": entry.new_rating,
+                "rating_delta": entry.rating_delta,
+                "outcome": entry.outcome,
+                "recorded_at": entry.created_at.isoformat(),
+            }
+            for entry in history_qs
+        ]
+
+        recent_game_objs = list(completed_games.order_by("-ended_at", "-created_at")[:20])
+        delta_by_game_id = {
+            entry.game_id: entry.rating_delta
+            for entry in RatingHistory.objects.filter(
+                player=target,
+                game_id__in=[game.id for game in recent_game_objs],
+            )
+        }
+        recent_games_payload = []
+        for game in recent_game_objs:
+            is_white = game.white_player_id == target.id
+            opponent = game.black_player if is_white else game.white_player
+            if game.result == Game.Result.DRAW:
+                personal_result = "DRAW"
+            elif game.winner_id == target.id:
+                personal_result = "WIN"
+            else:
+                personal_result = "LOSS"
+            recent_games_payload.append(
+                {
+                    "game_id": str(game.id),
+                    "mode": game.mode,
+                    "is_rated": game.is_rated,
+                    "time_control_category": game.time_control_category,
+                    "initial_seconds": game.initial_seconds,
+                    "increment_seconds": game.increment_seconds,
+                    "player_color": "WHITE" if is_white else "BLACK",
+                    "opponent": _serialize_player_summary(opponent) if opponent else None,
+                    "result": game.result,
+                    "personal_result": personal_result,
+                    "move_count": game.move_count,
+                    "rating_delta": delta_by_game_id.get(game.id),
+                    "ended_at": game.ended_at.isoformat() if game.ended_at else None,
+                }
+            )
+
+        accepted_friendships = list(
+            Friendship.objects.filter(
+                Q(requester=target) | Q(addressee=target),
+                status=Friendship.Status.ACCEPTED,
+            ).select_related("requester", "addressee")
+        )
+        friends_payload = [
+            _serialize_player_summary(
+                friendship.addressee if friendship.requester_id == target.id else friendship.requester
+            )
+            for friendship in accepted_friendships[:12]
+        ]
+
+        head_to_head = None
+        if current_user and current_user.is_authenticated and current_user.id != target.id:
+            shared_games = Game.objects.filter(
+                (Q(white_player=current_user) & Q(black_player=target))
+                | (Q(white_player=target) & Q(black_player=current_user)),
+                status=Game.Status.COMPLETED,
+            )
+            your_wins = shared_games.filter(winner=current_user).count()
+            opponent_wins = shared_games.filter(winner=target).count()
+            shared_draws = shared_games.filter(result=Game.Result.DRAW).count()
+            head_to_head = {
+                "your_wins": your_wins,
+                "opponent_wins": opponent_wins,
+                "draws": shared_draws,
+                "total": your_wins + opponent_wins + shared_draws,
+            }
+
+        attempt_flags = list(
+            PuzzleAttempt.objects.filter(player=target)
+            .order_by("attempted_at", "id")
+            .values_list("is_correct", flat=True)
+        )
+        best_streak = 0
+        running = 0
+        for flag in attempt_flags:
+            if flag:
+                running += 1
+                if running > best_streak:
+                    best_streak = running
+            else:
+                running = 0
+        current_streak = running
+
+        from apps.ratings.achievements import build_player_achievements
+
+        achievements = build_player_achievements(
+            total_games=total_games,
+            wins=wins,
+            peak_rating=peak_rating,
+            friend_count=len(accepted_friendships),
+            trophy_count=len(trophies),
+        )
+
         return {
             "id": target.id,
             "username": target.username,
             "rating": target.rating,
+            "peak_rating": peak_rating,
             "ratings": target.get_ratings_map(),
+            "rating_history": rating_history_payload,
             "bio": target.bio,
             "avatar_url": target.avatar_url,
             "country": target.country,
             "date_joined": target.date_joined.isoformat(),
             "relationship_status": relationship_status,
             "games_played": total_games,
+            "active_games_count": active_games_count,
             "wins": wins,
+            "losses": losses,
+            "draws": draws,
+            "win_rate": win_rate,
             "trophies": trophies,
+            "achievements": achievements,
+            "recent_games": recent_games_payload,
+            "friends_count": len(accepted_friendships),
+            "friends": friends_payload,
+            "head_to_head": head_to_head,
+            "puzzle_streak": current_streak,
+            "puzzle_best_streak": best_streak,
         }
 
     def list_friends(self, user) -> dict:

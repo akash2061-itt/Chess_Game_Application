@@ -1,6 +1,8 @@
+from unittest.mock import patch
+
 import chess
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
@@ -15,7 +17,12 @@ from config.constants import (
 )
 
 from .coach import ChessCoachService
-from .engine_client import EngineUnavailableError, MockChessEngineClient, StockfishEngineClient
+from .engine_client import (
+    EngineUnavailableError,
+    MockChessEngineClient,
+    StockfishEngineClient,
+    build_chess_engine_client,
+)
 from .tactics import build_dynamic_move_comment, build_dynamic_strategy_tip
 from .models import AIGame
 
@@ -42,6 +49,16 @@ class ChessEngineClientTests(TestCase):
         self.assertFalse(client.is_available())
         with self.assertRaises(EngineUnavailableError):
             client.choose_best_move(chess.STARTING_FEN, AI_DIFFICULTY_BEGINNER)
+
+    @override_settings(STOCKFISH_PATH="")
+    def test_stockfish_path_lookup_and_mock_fallback(self):
+        with patch("apps.ai.engine_client.shutil.which", return_value="/usr/games/stockfish"):
+            detected_client = StockfishEngineClient()
+            self.assertEqual(detected_client.executable_path, "/usr/games/stockfish")
+
+        with patch("apps.ai.engine_client.shutil.which", return_value=None):
+            fallback_client = build_chess_engine_client()
+            self.assertIsInstance(fallback_client, MockChessEngineClient)
 
 
 class AIGameAPITests(APITestCase):

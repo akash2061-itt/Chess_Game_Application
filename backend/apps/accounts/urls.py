@@ -8,6 +8,8 @@ from .views import (
     LoginView,
     LogoutView,
     MeProfileView,
+    PasswordResetConfirmView,
+    PasswordResetRequestView,
     RegisterView,
 )
 
@@ -20,6 +22,16 @@ urlpatterns = [
         API_ROUTES["AUTH_CHANGE_PASSWORD"],
         ChangePasswordView.as_view(),
         name=URL_NAMES["AUTH_CHANGE_PASSWORD"],
+    ),
+    path(
+        API_ROUTES["AUTH_PASSWORD_RESET"],
+        PasswordResetRequestView.as_view(),
+        name=URL_NAMES["AUTH_PASSWORD_RESET"],
+    ),
+    path(
+        API_ROUTES["AUTH_PASSWORD_RESET_CONFIRM"],
+        PasswordResetConfirmView.as_view(),
+        name=URL_NAMES["AUTH_PASSWORD_RESET_CONFIRM"],
     ),
     path(API_ROUTES["USERS_ME"], MeProfileView.as_view(), name=URL_NAMES["USERS_ME"]),
 ]

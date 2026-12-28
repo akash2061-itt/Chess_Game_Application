@@ -25,11 +25,17 @@ export default function ChessBoard({
   boardTheme = DEFAULT_BOARD_THEME,
   arrows = [],
   moveMarkers = [],
+  enablePremoves = false,
+  premove = null,
+  onPremoveSet = null,
   onMoveAttempt,
 }) {
   const [selectedSquare, setSelectedSquare] = useState(null)
   const boardMatrix = useMemo(() => parseFenBoard(fen), [fen])
   const activeTheme = BOARD_THEMES[boardTheme] || BOARD_THEMES[DEFAULT_BOARD_THEME]
+  const isPremovePhase = Boolean(
+    enablePremoves && onPremoveSet && interactive && allowedColor && turn !== allowedColor
+  )
 
   const destinationsBySource = useMemo(() => {
     const map = new Map()
@@ -45,7 +51,13 @@ export default function ChessBoard({
   }, [legalMoves])
 
   const canMoveColor = (color) => {
-    if (!interactive || !color || color !== turn) {
+    if (!interactive || !color) {
+      return false
+    }
+    if (isPremovePhase) {
+      return color === allowedColor
+    }
+    if (color !== turn) {
       return false
     }
     return !allowedColor || color === allowedColor
@@ -82,10 +94,15 @@ export default function ChessBoard({
       }
     }
 
+    if (premove?.from && premove?.to) {
+      styles[premove.from] = { backgroundColor: 'rgba(224, 90, 71, 0.42)' }
+      styles[premove.to] = { backgroundColor: 'rgba(224, 90, 71, 0.62)' }
+    }
+
     if (selectedSquare) {
       styles[selectedSquare] = { backgroundColor: activeTheme.selectedSquare }
       const legalTargets = destinationsBySource.get(selectedSquare)
-      if (legalTargets) {
+      if (!isPremovePhase && legalTargets) {
         for (const targetSquare of legalTargets) {
           const { row, col } = squareNameToCoords(targetSquare)
           const hasTargetPiece = Boolean(boardMatrix[row]?.[col])
@@ -112,6 +129,8 @@ export default function ChessBoard({
   }, [
     lastMoveUci,
     moveMarkers,
+    premove,
+    isPremovePhase,
     selectedSquare,
     destinationsBySource,
     boardMatrix,
@@ -121,6 +140,14 @@ export default function ChessBoard({
   ])
 
   const attemptMove = (sourceSquare, targetSquare) => {
+    if (isPremovePhase) {
+      if (sourceSquare === targetSquare) {
+        return false
+      }
+      setSelectedSquare(null)
+      onPremoveSet({ from: sourceSquare, to: targetSquare })
+      return true
+    }
     const validTargets = destinationsBySource.get(sourceSquare)
     if (!validTargets || !validTargets.has(targetSquare)) {
       return false
@@ -152,6 +179,9 @@ export default function ChessBoard({
       return
     }
     setSelectedSquare(null)
+    if (premove && onPremoveSet) {
+      onPremoveSet(null)
+    }
   }
 
   const handleCanDragPiece = ({ piece }) => {
@@ -179,8 +209,17 @@ export default function ChessBoard({
     [markerBadgesBySquare, squareStyles]
   )
 
+  const handleContextMenu = (event) => {
+    if (!premove || !onPremoveSet) {
+      return
+    }
+    event.preventDefault()
+    setSelectedSquare(null)
+    onPremoveSet(null)
+  }
+
   return (
-    <div className="chessboard-frame">
+    <div className="chessboard-frame" onContextMenu={handleContextMenu}>
       <Chessboard
         options={{
           position: fen,

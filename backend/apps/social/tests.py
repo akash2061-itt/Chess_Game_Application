@@ -163,3 +163,8 @@ class SocialAndInvitationAPITests(APITestCase):
         self.assertEqual(profile_response.status_code, status.HTTP_200_OK)
         self.assertEqual(profile_response.data["username"], "social_alice")
         self.assertNotIn("email", profile_response.data)
+        self.assertIn("head_to_head", profile_response.data)
+        self.assertIn("recent_games", profile_response.data)
+        self.assertIn("rating_history", profile_response.data)
+        self.assertIn("friends_count", profile_response.data)
+        self.assertIn("puzzle_streak", profile_response.data)

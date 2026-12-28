@@ -42,8 +42,52 @@ export const puzzlesApi = {
       method: 'POST',
       body: payload,
     }),
+  joinBattleQueue: () =>
+    apiRequest(API_ENDPOINTS.PUZZLES.BATTLE_QUEUE, { method: 'POST' }),
+  leaveBattleQueue: () =>
+    apiRequest(API_ENDPOINTS.PUZZLES.BATTLE_QUEUE, { method: 'DELETE' }),
+  fetchBattle: (battleId) =>
+    apiRequest(API_ENDPOINTS.PUZZLES.BATTLE_DETAIL(battleId)),
+  submitBattleMove: (battleId, moveInput) =>
+    apiRequest(API_ENDPOINTS.PUZZLES.BATTLE_MOVE(battleId), {
+      method: 'POST',
+      body: Array.isArray(moveInput) ? { moves: moveInput } : { uci: moveInput },
+    }),
+  resignBattle: (battleId) =>
+    apiRequest(API_ENDPOINTS.PUZZLES.BATTLE_RESIGN(battleId), { method: 'POST' }),
   fetchOpeningForMoves: (moveHistoryUci = []) => {
     const query = moveHistoryUci.length > 0 ? `?moves=${moveHistoryUci.join(',')}` : ''
     return apiRequest(`${API_ENDPOINTS.PUZZLES.OPENINGS}${query}`, { auth: false })
   },
+  fetchOpeningsArchive: ({
+    query = '',
+    side = '',
+    level = '',
+    family = '',
+    limit = 24,
+    offset = 0,
+  } = {}) => {
+    const params = new URLSearchParams()
+    if (query) {
+      params.set('query', query)
+    }
+    if (side && side !== 'ALL' && side !== 'BOOKMARKED') {
+      params.set('side', side)
+    }
+    if (level && level !== 'ALL') {
+      params.set('level', level)
+    }
+    if (family && family !== 'ALL') {
+      params.set('family', family)
+    }
+    params.set('limit', String(limit))
+    params.set('offset', String(offset))
+    return apiRequest(`${API_ENDPOINTS.PUZZLES.OPENINGS}?${params.toString()}`, {
+      auth: false,
+    })
+  },
+  fetchOpeningDetail: (openingId) =>
+    apiRequest(API_ENDPOINTS.PUZZLES.OPENING_DETAIL(openingId), { auth: false }),
+  syncOpenings: () =>
+    apiRequest(API_ENDPOINTS.PUZZLES.OPENINGS_SYNC, { method: 'POST', auth: false }),
 }

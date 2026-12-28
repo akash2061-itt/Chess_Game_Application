@@ -123,9 +123,21 @@ export default function FriendsPage() {
   }
 
   return (
-    <div className="social-grid">
-      <div className="card">
-        <h2 style={{ marginTop: 0 }}>Find Players</h2>
+    <div>
+      <div className="page-banner">
+        <div className="page-banner-title">
+          <span className="page-banner-icon" aria-hidden="true">🤝</span>
+          <div>
+            <h2>Friends & Players</h2>
+            <p className="muted">Search opponents, manage friend requests, and send live game challenges.</p>
+          </div>
+        </div>
+        <span className="badge badge-active">{friendsData.friends.length} Friends</span>
+      </div>
+
+      <div className="social-grid">
+        <div className="card">
+          <h3 style={{ marginTop: 0 }}>Find Players</h3>
         <form onSubmit={handleSearchSubmit} className="row-actions" style={{ marginBottom: '0.85rem' }}>
           <input
             type="text"
@@ -326,6 +338,7 @@ export default function FriendsPage() {
           )}
         </div>
       </div>
+    </div>
     </div>
   )
 }

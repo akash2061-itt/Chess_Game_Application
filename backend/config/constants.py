@@ -153,8 +153,15 @@ RATING_FIELD_BY_CATEGORY = {
 MIN_USERNAME_LENGTH = 3
 MAX_USERNAME_LENGTH = 50
 MIN_PASSWORD_LENGTH = 8
+PASSWORD_RESET_TIMEOUT_SECONDS = 3600
 MAX_BIO_LENGTH = 500
 MAX_COUNTRY_LENGTH = 64
+
+PASSWORD_RESET_REQUEST_MESSAGE = (
+    "If an account with that email exists, a password reset link has been sent."
+)
+PASSWORD_RESET_CONFIRM_MESSAGE = "Password has been reset successfully. You can now log in."
+PASSWORD_RESET_INVALID_LINK_MESSAGE = "This password reset link is invalid or has expired."
 
 MIN_REPORT_REASON_LENGTH = 3
 MAX_REPORT_TEXT_LENGTH = 1000
@@ -246,8 +253,11 @@ API_ROUTES = {
     "AUTH_LOGIN": "auth/login",
     "AUTH_LOGOUT": "auth/logout",
     "AUTH_CHANGE_PASSWORD": "auth/change-password",
+    "AUTH_PASSWORD_RESET": "auth/password-reset",
+    "AUTH_PASSWORD_RESET_CONFIRM": "auth/password-reset/confirm",
     "USERS_ME": "users/me",
     "USERS_ME_GAMES": "users/me/games",
+    "USERS_ME_FAVORITE_GAMES": "users/me/games/favorites",
     "USERS_ME_STATISTICS": "users/me/statistics",
     "LEADERBOARD": "leaderboard",
     "PLAYER_RATING": "players/<int:player_id>/rating",
@@ -264,6 +274,7 @@ API_ROUTES = {
     "GAMES_TIME_CONTROLS": "games/time-controls",
     "GAMES_DETAIL": "games/<uuid:game_id>",
     "GAMES_RECORD": "games/<uuid:game_id>/record",
+    "GAMES_FAVORITE": "games/<uuid:game_id>/favorite",
     "GAMES_EXPORT_PGN": "games/<uuid:game_id>/export/pgn",
     "GAMES_RESIGN": "games/<uuid:game_id>/resign",
     "GAMES_DRAW": "games/<uuid:game_id>/draw",
@@ -284,7 +295,13 @@ API_ROUTES = {
     "PUZZLES_HISTORY": "puzzles/history",
     "PUZZLES_RUSH": "puzzles/rush",
     "PUZZLES_RUSH_RUNS": "puzzles/rush/runs",
+    "PUZZLES_BATTLE_QUEUE": "puzzles/battle/queue",
+    "PUZZLES_BATTLE_DETAIL": "puzzles/battle/<uuid:battle_id>",
+    "PUZZLES_BATTLE_MOVE": "puzzles/battle/<uuid:battle_id>/move",
+    "PUZZLES_BATTLE_RESIGN": "puzzles/battle/<uuid:battle_id>/resign",
     "LEARNING_OPENINGS": "learning/openings",
+    "LEARNING_OPENING_DETAIL": "learning/openings/<str:opening_id>",
+    "LEARNING_OPENINGS_SYNC": "learning/openings/sync",
     "PLAYERS_SEARCH": "players",
     "PLAYER_PROFILE": "players/<int:player_id>/profile",
     "FRIENDS_LIST": "friends",
@@ -315,8 +332,11 @@ URL_NAMES = {
     "AUTH_LOGIN": "auth-login",
     "AUTH_LOGOUT": "auth-logout",
     "AUTH_CHANGE_PASSWORD": "auth-change-password",
+    "AUTH_PASSWORD_RESET": "auth-password-reset",
+    "AUTH_PASSWORD_RESET_CONFIRM": "auth-password-reset-confirm",
     "USERS_ME": "users-me",
     "USERS_ME_GAMES": "users-me-games",
+    "USERS_ME_FAVORITE_GAMES": "users-me-favorite-games",
     "USERS_ME_STATISTICS": "users-me-statistics",
     "LEADERBOARD": "leaderboard",
     "PLAYER_RATING": "player-rating",
@@ -333,6 +353,7 @@ URL_NAMES = {
     "GAMES_TIME_CONTROLS": "games-time-controls",
     "GAMES_DETAIL": "games-detail",
     "GAMES_RECORD": "games-record",
+    "GAMES_FAVORITE": "games-favorite",
     "GAMES_EXPORT_PGN": "games-export-pgn",
     "GAMES_RESIGN": "games-resign",
     "GAMES_DRAW": "games-draw",
@@ -353,7 +374,13 @@ URL_NAMES = {
     "PUZZLES_HISTORY": "puzzles-history",
     "PUZZLES_RUSH": "puzzles-rush",
     "PUZZLES_RUSH_RUNS": "puzzles-rush-runs",
+    "PUZZLES_BATTLE_QUEUE": "puzzles-battle-queue",
+    "PUZZLES_BATTLE_DETAIL": "puzzles-battle-detail",
+    "PUZZLES_BATTLE_MOVE": "puzzles-battle-move",
+    "PUZZLES_BATTLE_RESIGN": "puzzles-battle-resign",
     "LEARNING_OPENINGS": "learning-openings",
+    "LEARNING_OPENING_DETAIL": "learning-opening-detail",
+    "LEARNING_OPENINGS_SYNC": "learning-openings-sync",
     "PLAYERS_SEARCH": "players-search",
     "PLAYER_PROFILE": "player-profile",
     "FRIENDS_LIST": "friends-list",
