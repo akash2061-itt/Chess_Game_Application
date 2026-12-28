@@ -45,6 +45,7 @@ export const API_ENDPOINTS = {
     TIME_CONTROLS: '/games/time-controls',
     DETAIL: (gameId) => `/games/${gameId}`,
     RECORD: (gameId) => `/games/${gameId}/record`,
+    REVIEW: (gameId) => `/games/${gameId}/review`,
     EXPORT_PGN: (gameId) => `/games/${gameId}/export/pgn`,
     RESIGN: (gameId) => `/games/${gameId}/resign`,
     DRAW: (gameId) => `/games/${gameId}/draw`,
@@ -53,6 +54,26 @@ export const API_ENDPOINTS = {
   REPORTS: {
     CREATE: '/reports',
     MINE: '/reports/mine',
+  },
+  SOCIAL: {
+    PLAYERS: '/players',
+    PLAYER_PROFILE: (playerId) => `/players/${playerId}/profile`,
+    FRIENDS: '/friends',
+    FRIEND_REQUESTS: '/friends/requests',
+    FRIEND_REQUEST_DETAIL: (requestId) => `/friends/requests/${requestId}`,
+    REMOVE_FRIEND: (friendId) => `/friends/${friendId}`,
+    BLOCK_PLAYER: (playerId) => `/friends/${playerId}/block`,
+    INVITATIONS: '/invitations',
+    CREATE_GAME_INVITATION: (gameId) => `/games/${gameId}/invitations`,
+    INVITATION_DETAIL: (invitationId) => `/invitations/${invitationId}`,
+  },
+  CHAT: {
+    GAME_MESSAGES: (gameId) => `/games/${gameId}/messages`,
+  },
+  NOTIFICATIONS: {
+    LIST: '/notifications',
+    READ: (notificationId) => `/notifications/${notificationId}/read`,
+    READ_ALL: '/notifications/read-all',
   },
   ADMIN: {
     REPORTS: '/admin/reports',

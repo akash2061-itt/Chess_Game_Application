@@ -70,6 +70,8 @@ AI_OPPONENT_DISPLAY_NAME = "Computer AI"
 AI_ANALYSIS_TOP_MOVES = 3
 AI_ANALYSIS_TIME_LIMIT_SECONDS = 0.35
 AI_ANALYSIS_DEPTH = 12
+AI_REVIEW_TIME_LIMIT_SECONDS = 0.08
+AI_REVIEW_DEPTH = 10
 AI_COACH_DISPLAY_NAME = "AI Coach"
 AI_DEFAULT_ELO_RATING = 1400
 AI_COACH_ANALYSIS_MULTIPV = 1
@@ -80,6 +82,8 @@ AI_COACH_MISTAKE_MAX_CP_LOSS = 250
 
 AI_MOVE_INFO = "INFO"
 AI_MOVE_BOOK = "BOOK"
+AI_MOVE_BRILLIANT = "BRILLIANT"
+AI_MOVE_GREAT = "GREAT"
 AI_MOVE_BEST = "BEST"
 AI_MOVE_GOOD = "GOOD"
 AI_MOVE_INACCURACY = "INACCURACY"
@@ -177,6 +181,7 @@ WS_INBOUND_EVENTS = {
     "DRAW": "game.draw",
     "CLOCK": "game.clock",
     "RECONNECT": "game.reconnect",
+    "CHAT": "game.chat",
 }
 
 WS_OUTBOUND_EVENTS = {
@@ -184,7 +189,14 @@ WS_OUTBOUND_EVENTS = {
     "CLOCK": "game.clock",
     "ERROR": "game.error",
     "PLAYER_STATUS": "game.player_status",
+    "CHAT": "game.chat",
 }
+
+PLAYER_SEARCH_LIMIT = 25
+NOTIFICATION_LIST_LIMIT = 30
+CHAT_MESSAGE_HISTORY_LIMIT = 100
+MAX_CHAT_MESSAGE_LENGTH = 500
+QUICK_CHAT_REACTIONS = ("👏", "🤝", "🔥", "😮", "GG", "GLHF")
 
 API_ROUTES = {
     "HEALTH": "health",
@@ -222,10 +234,25 @@ API_ROUTES = {
     "AI_GAMES_DETAIL": "ai/games/<uuid:game_id>",
     "AI_GAMES_MOVE": "ai/games/<uuid:game_id>/move",
     "AI_GAMES_RESIGN": "ai/games/<uuid:game_id>/resign",
+    "GAMES_REVIEW": "games/<uuid:game_id>/review",
     "PUZZLES_DAILY": "puzzles/daily",
     "PUZZLES_ATTEMPT": "puzzles/<int:puzzle_id>/attempts",
     "PUZZLES_HISTORY": "puzzles/history",
     "LEARNING_OPENINGS": "learning/openings",
+    "PLAYERS_SEARCH": "players",
+    "PLAYER_PROFILE": "players/<int:player_id>/profile",
+    "FRIENDS_LIST": "friends",
+    "FRIEND_REQUESTS": "friends/requests",
+    "FRIEND_REQUEST_DETAIL": "friends/requests/<int:request_id>",
+    "FRIEND_REMOVE": "friends/<int:friend_id>",
+    "PLAYER_BLOCK": "friends/<int:player_id>/block",
+    "INVITATIONS_LIST": "invitations",
+    "GAME_INVITATIONS_CREATE": "games/<uuid:game_id>/invitations",
+    "INVITATION_DETAIL": "invitations/<int:invitation_id>",
+    "GAME_MESSAGES": "games/<uuid:game_id>/messages",
+    "NOTIFICATIONS_LIST": "notifications",
+    "NOTIFICATION_READ": "notifications/<int:notification_id>/read",
+    "NOTIFICATIONS_READ_ALL": "notifications/read-all",
 }
 
 URL_NAMES = {
@@ -264,8 +291,23 @@ URL_NAMES = {
     "AI_GAMES_DETAIL": "ai-games-detail",
     "AI_GAMES_MOVE": "ai-games-move",
     "AI_GAMES_RESIGN": "ai-games-resign",
+    "GAMES_REVIEW": "games-review",
     "PUZZLES_DAILY": "puzzles-daily",
     "PUZZLES_ATTEMPT": "puzzles-attempt",
     "PUZZLES_HISTORY": "puzzles-history",
     "LEARNING_OPENINGS": "learning-openings",
+    "PLAYERS_SEARCH": "players-search",
+    "PLAYER_PROFILE": "player-profile",
+    "FRIENDS_LIST": "friends-list",
+    "FRIEND_REQUESTS": "friend-requests-create",
+    "FRIEND_REQUEST_DETAIL": "friend-request-detail",
+    "FRIEND_REMOVE": "friend-remove",
+    "PLAYER_BLOCK": "player-block",
+    "INVITATIONS_LIST": "invitations-list",
+    "GAME_INVITATIONS_CREATE": "game-invitations-create",
+    "INVITATION_DETAIL": "invitation-detail",
+    "GAME_MESSAGES": "game-messages",
+    "NOTIFICATIONS_LIST": "notifications-list",
+    "NOTIFICATION_READ": "notification-read",
+    "NOTIFICATIONS_READ_ALL": "notifications-read-all",
 }

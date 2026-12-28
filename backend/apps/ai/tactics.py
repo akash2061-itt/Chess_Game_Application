@@ -2,7 +2,9 @@ import chess
 
 from config.constants import (
     AI_MOVE_BEST,
+    AI_MOVE_BRILLIANT,
     AI_MOVE_GOOD,
+    AI_MOVE_GREAT,
     AI_MOVE_INACCURACY,
     AI_MOVE_MISTAKE,
     EVAL_MATE,
@@ -288,6 +290,46 @@ def _format_best_move_comment(
     return f"{played_move_notation} is the strongest move in this position!"
 
 
+def upgrade_best_move_classification(
+    *,
+    position_fen_before_move: str,
+    played_move_uci: str,
+    position_fen_after_move: str,
+    player_score_after: int,
+) -> str:
+    board_before_move = chess.Board(position_fen_before_move)
+    board_after_move = chess.Board(position_fen_after_move)
+    if board_after_move.is_checkmate():
+        return AI_MOVE_BEST
+
+    played_move = _parse_legal_move(board_before_move, played_move_uci)
+    if not played_move:
+        return AI_MOVE_BEST
+
+    player_color = board_before_move.turn
+    moved_piece = board_before_move.piece_at(played_move.from_square)
+    captured_type = _captured_piece_type(board_before_move, played_move)
+    is_valuable_piece = bool(
+        moved_piece and moved_piece.piece_type in (chess.KNIGHT, chess.BISHOP, chess.ROOK, chess.QUEEN)
+    )
+    if (
+        is_valuable_piece
+        and player_score_after >= 0
+        and _is_square_vulnerable(board_after_move, played_move.to_square, player_color)
+    ):
+        return AI_MOVE_BRILLIANT
+
+    fork_targets = _find_fork_targets(board_after_move, played_move.to_square, player_color)
+    if (
+        played_move.promotion
+        or len(fork_targets) >= 2
+        or (captured_type is not None and PIECE_VALUES[captured_type] >= PIECE_VALUES[chess.ROOK])
+    ):
+        return AI_MOVE_GREAT
+
+    return AI_MOVE_BEST
+
+
 def build_dynamic_move_comment(
     *,
     move_classification: str,
@@ -310,6 +352,19 @@ def build_dynamic_move_comment(
     moved_piece_type = moved_piece.piece_type if moved_piece else None
     captured_type = _captured_piece_type(board_before_move, played_move)
     fork_targets = _find_fork_targets(board_after_move, played_move.to_square, player_color)
+
+    if move_classification == AI_MOVE_BRILLIANT:
+        piece_label = PIECE_NAMES[moved_piece_type] if moved_piece_type else "piece"
+        return f"{played_move_notation} is a brilliant sacrifice — offering your {piece_label} for a winning attack!"
+
+    if move_classification == AI_MOVE_GREAT:
+        if len(fork_targets) >= 2:
+            return f"{played_move_notation} is a great move, forking the {fork_targets[0]} and {fork_targets[1]}!"
+        if played_move.promotion:
+            return f"{played_move_notation} is a great move, promoting into a {PIECE_NAMES[played_move.promotion]}!"
+        if captured_type is not None:
+            return f"{played_move_notation} is a great tactical find, winning a {PIECE_NAMES[captured_type]}!"
+        return f"{played_move_notation} is a great move that seizes a decisive advantage!"
 
     if move_classification == AI_MOVE_BEST:
         return _format_best_move_comment(

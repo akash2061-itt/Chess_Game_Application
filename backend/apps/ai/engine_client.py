@@ -9,6 +9,8 @@ from config.constants import (
     AI_ANALYSIS_DEPTH,
     AI_ANALYSIS_TIME_LIMIT_SECONDS,
     AI_ANALYSIS_TOP_MOVES,
+    AI_REVIEW_DEPTH,
+    AI_REVIEW_TIME_LIMIT_SECONDS,
     AI_DIFFICULTY_ADVANCED,
     AI_DIFFICULTY_BEGINNER,
     AI_DIFFICULTY_INTERMEDIATE,
@@ -62,6 +64,9 @@ class IChessEngineClient(ABC):
     def analyze_position(self, fen: str, multipv: int = AI_ANALYSIS_TOP_MOVES) -> dict:
         raise NotImplementedError
 
+    def analyze_positions_batch(self, fens: list[str]) -> list[dict]:
+        return [self.analyze_position(fen, multipv=1) for fen in fens]
+
 
 def _format_centipawns(centipawns: int) -> str:
     return f"{centipawns / CENTIPAWNS_PER_PAWN:+.2f}"
@@ -83,6 +88,26 @@ def _score_to_eval_and_cp(score_obj) -> tuple[str, int]:
         return eval_text, centipawns
     centipawns = score_obj.score() or 0
     return _format_centipawns(centipawns), centipawns
+
+
+def _extract_pv_move_entries(board: chess.Board, analysis_results) -> list[dict]:
+    entries = analysis_results if isinstance(analysis_results, list) else [analysis_results]
+    best_moves = []
+    for entry in entries:
+        pv_moves = entry.get("pv") or []
+        if not pv_moves or pv_moves[0] not in board.legal_moves:
+            continue
+        first_move = pv_moves[0]
+        eval_text, centipawns = _score_to_eval_and_cp(entry["score"].white())
+        best_moves.append(
+            {
+                "uci": first_move.uci(),
+                "san": board.san(first_move),
+                "evaluation": eval_text,
+                "centipawns": centipawns,
+            }
+        )
+    return best_moves
 
 
 def _evaluate_material_and_center(board: chess.Board, perspective_color: bool) -> int:
@@ -168,25 +193,10 @@ class StockfishEngineClient(IChessEngineClient):
                     depth=AI_ANALYSIS_DEPTH,
                 )
                 analysis_results = engine.analyse(board, limit, multipv=multipv)
-                if isinstance(analysis_results, dict):
-                    analysis_results = [analysis_results]
-
-                best_moves = []
-                for entry in analysis_results:
-                    pv_moves = entry.get("pv") or []
-                    if not pv_moves or pv_moves[0] not in board.legal_moves:
-                        continue
-                    first_move = pv_moves[0]
-                    eval_text, centipawns = _score_to_eval_and_cp(entry["score"].white())
-                    best_moves.append(
-                        {
-                            "uci": first_move.uci(),
-                            "san": board.san(first_move),
-                            "evaluation": eval_text,
-                            "centipawns": centipawns,
-                        }
-                    )
-                return _build_analysis_response(self.engine_name, best_moves)
+                return _build_analysis_response(
+                    self.engine_name,
+                    _extract_pv_move_entries(board, analysis_results),
+                )
         except (
             chess.engine.EngineError,
             chess.engine.EngineTerminatedError,
@@ -194,6 +204,36 @@ class StockfishEngineClient(IChessEngineClient):
             TimeoutError,
         ) as error:
             raise EngineUnavailableError(f"Stockfish analysis failure: {error}")
+
+    def analyze_positions_batch(self, fens: list[str]) -> list[dict]:
+        self._ensure_available()
+        results = []
+        try:
+            with chess.engine.SimpleEngine.popen_uci(self.executable_path) as engine:
+                limit = chess.engine.Limit(
+                    time=AI_REVIEW_TIME_LIMIT_SECONDS,
+                    depth=AI_REVIEW_DEPTH,
+                )
+                for fen in fens:
+                    board = chess.Board(fen)
+                    if not any(board.legal_moves):
+                        results.append(_build_analysis_response(self.engine_name, []))
+                        continue
+                    entry = engine.analyse(board, limit, multipv=1)
+                    results.append(
+                        _build_analysis_response(
+                            self.engine_name,
+                            _extract_pv_move_entries(board, entry),
+                        )
+                    )
+            return results
+        except (
+            chess.engine.EngineError,
+            chess.engine.EngineTerminatedError,
+            OSError,
+            TimeoutError,
+        ) as error:
+            raise EngineUnavailableError(f"Stockfish batch analysis failure: {error}")
 
 
 class MockChessEngineClient(IChessEngineClient):
@@ -301,3 +341,13 @@ def analyze_with_fallback(
         return engine_client.analyze_position(fen, multipv=multipv)
     except EngineUnavailableError:
         return MockChessEngineClient().analyze_position(fen, multipv=multipv)
+
+
+def analyze_batch_with_fallback(
+    engine_client: IChessEngineClient,
+    fens: list[str],
+) -> list[dict]:
+    try:
+        return engine_client.analyze_positions_batch(fens)
+    except EngineUnavailableError:
+        return MockChessEngineClient().analyze_positions_batch(fens)

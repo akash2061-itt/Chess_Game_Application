@@ -3,7 +3,10 @@ import json
 
 from channels.db import database_sync_to_async
 from channels.generic.websocket import AsyncWebsocketConsumer
+from rest_framework.exceptions import ValidationError
 
+from apps.chat.models import ChatMessage
+from apps.chat.services import ChatService
 from config.constants import (
     MAX_WEBSOCKET_MESSAGE_BYTES,
     WS_CLOSE_FORBIDDEN,
@@ -19,6 +22,7 @@ from .services import GameService, get_reconnect_timeout_seconds
 
 _pending_forfeit_tasks: dict[tuple[str, int], asyncio.Task] = {}
 _game_service = GameService()
+_chat_service = ChatService(game_service=_game_service)
 
 DISCONNECT_FORFEIT_BUFFER_SECONDS = 0.5
 
@@ -182,6 +186,16 @@ class GameConsumer(AsyncWebsocketConsumer):
                 await self._send_event(WS_OUTBOUND_EVENTS["CLOCK"], clock_payload)
             return
 
+        if event_name == WS_INBOUND_EVENTS["CHAT"]:
+            try:
+                chat_payload = await self._send_chat_message(data)
+            except ValidationError as error:
+                detail = error.detail[0] if isinstance(error.detail, list) else str(error.detail)
+                await self._send_error(str(detail), code="invalid_chat_message")
+                return
+            await self._broadcast_event(WS_OUTBOUND_EVENTS["CHAT"], chat_payload)
+            return
+
         await self._send_error("Unsupported WebSocket event.", code="unsupported_event")
 
     def _schedule_forfeit_check(self) -> None:
@@ -298,3 +312,14 @@ class GameConsumer(AsyncWebsocketConsumer):
     def _check_timeouts_for_game(self, game_id: str) -> tuple[dict, bool]:
         game, did_end = _game_service.check_game_timeouts(game_id)
         return _game_service.build_game_state_payload(game), did_end
+
+    @database_sync_to_async
+    def _send_chat_message(self, data: dict) -> dict:
+        message_type = str(data.get("message_type") or ChatMessage.MessageType.TEXT).upper()
+        return _chat_service.send_message(
+            game_id=self.game_id,
+            user=self.user,
+            content=str(data.get("content") or ""),
+            message_type=message_type,
+            broadcast=False,
+        )

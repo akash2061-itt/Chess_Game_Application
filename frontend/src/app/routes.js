@@ -9,6 +9,8 @@ export const ROUTES = {
   LOCAL: '/local',
   HISTORY: '/history',
   LEADERBOARD: '/leaderboard',
+  FRIENDS: '/friends',
+  PLAYER_PROFILE: '/players/:playerId',
   PROFILE: '/profile',
   MODERATION: '/moderation',
 }
@@ -21,6 +23,10 @@ export function gameRoomPath(gameId) {
 
 export function gameReplayPath(gameId) {
   return `/games/${gameId}/replay`
+}
+
+export function playerProfilePath(playerId) {
+  return `/players/${playerId}`
 }
 
 export function buildNavigationLinks(user, isGuest) {
@@ -39,6 +45,7 @@ export function buildNavigationLinks(user, isGuest) {
   links.push({ path: ROUTES.LEADERBOARD, label: 'Leaderboard' })
 
   if (user) {
+    links.push({ path: ROUTES.FRIENDS, label: 'Friends' })
     links.push({ path: ROUTES.HISTORY, label: 'History' })
   }
 

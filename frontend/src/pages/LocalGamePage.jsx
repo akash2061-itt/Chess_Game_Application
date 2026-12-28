@@ -6,6 +6,7 @@ import AIAnalysisPanel from '../components/AIAnalysisPanel'
 import BoardThemeSelect from '../components/BoardThemeSelect'
 import ChessBoard from '../components/ChessBoard'
 import GameClock from '../components/GameClock'
+import GameOverModal from '../components/GameOverModal'
 import MoveListPanel from '../components/MoveListPanel'
 import OpeningBookPanel from '../components/OpeningBookPanel'
 import PromotionModal from '../components/PromotionModal'
@@ -13,6 +14,7 @@ import { DEFAULT_BOARD_THEME } from '../features/chess/boardThemes'
 import { isPromotionMove, parseFenBoard, STARTING_FEN } from '../features/chess/fenUtils'
 import { formatOutcomeLabel } from '../features/chess/gameFormatters'
 import { applyLocalMove, getLocalLegalMoves } from '../features/chess/localChessRules'
+import { buildCoachMoveMarkers } from '../features/chess/moveMarkers'
 import { puzzlesApi } from '../services/puzzlesApi'
 
 const LOCAL_TIME_CONTROLS = [
@@ -50,6 +52,7 @@ export default function LocalGamePage() {
   const [analysisArrows, setAnalysisArrows] = useState([])
   const [openingInfo, setOpeningInfo] = useState(null)
   const [pendingPromotion, setPendingPromotion] = useState(null)
+  const [summaryDismissed, setSummaryDismissed] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -208,6 +211,17 @@ export default function LocalGamePage() {
           interactive={gameState.status === GAME_STATUS.ACTIVE}
           boardTheme={boardTheme}
           arrows={analysisArrows}
+          moveMarkers={
+            gameState.status === GAME_STATUS.COMPLETED
+              ? buildCoachMoveMarkers(null, {
+                  status: gameState.status,
+                  result: gameState.result,
+                  termination: gameState.termination,
+                  current_fen: gameState.fen,
+                  last_move_uci: gameState.lastMoveUci,
+                })
+              : []
+          }
           onMoveAttempt={handleMoveAttempt}
         />
 
@@ -251,9 +265,18 @@ export default function LocalGamePage() {
           </div>
 
           {gameState.status === GAME_STATUS.COMPLETED && (
-            <div className="alert-success">
-              <strong>Game Over:</strong>{' '}
-              {formatOutcomeLabel(gameState.result, gameState.termination)}
+            <div className="alert-success" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
+              <span>
+                <strong>Game Over:</strong>{' '}
+                {formatOutcomeLabel(gameState.result, gameState.termination)}
+              </span>
+              <button
+                type="button"
+                className="btn btn-secondary notification-small-btn"
+                onClick={() => setSummaryDismissed(false)}
+              >
+                Summary
+              </button>
             </div>
           )}
 
@@ -308,6 +331,29 @@ export default function LocalGamePage() {
           </div>
         </div>
       </div>
+
+      <GameOverModal
+        open={gameState.status === GAME_STATUS.COMPLETED && !summaryDismissed}
+        result={gameState.result}
+        termination={gameState.termination}
+        whiteLabel="White"
+        blackLabel="Black"
+        moveCount={gameState.moves.length}
+        timeControlLabel={selectedControl.label}
+        primaryActionLabel="Review Board"
+        onPrimaryAction={() => setSummaryDismissed(true)}
+        newGameLabel="New Game"
+        onNewGame={() => {
+          setSummaryDismissed(false)
+          resetGame()
+        }}
+        rematchLabel="Rematch"
+        onRematch={() => {
+          setSummaryDismissed(false)
+          resetGame()
+        }}
+        onClose={() => setSummaryDismissed(true)}
+      />
 
       {pendingPromotion && (
         <PromotionModal

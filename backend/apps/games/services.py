@@ -288,10 +288,12 @@ class GameService:
         game_mode: str = Game.Mode.PRIVATE,
         initial_seconds: int = DEFAULT_INITIAL_SECONDS,
         increment_seconds: int = DEFAULT_INCREMENT_SECONDS,
+        is_rated: bool | None = None,
     ) -> Game:
         category = classify_time_control(initial_seconds, increment_seconds)
         initial_ms = initial_seconds * MILLISECONDS_PER_SECOND
         starting_fen = self.chess_engine.starting_fen()
+        resolved_is_rated = (game_mode == Game.Mode.ONLINE) if is_rated is None else bool(is_rated)
 
         for _ in range(MAX_ROOM_CODE_GENERATION_ATTEMPTS):
             room_code = _generate_candidate_room_code() if game_mode == Game.Mode.PRIVATE else None
@@ -300,6 +302,7 @@ class GameService:
                     created_game = Game.objects.create(
                         white_player=creator,
                         mode=game_mode,
+                        is_rated=resolved_is_rated,
                         status=Game.Status.WAITING,
                         result=Game.Result.ONGOING,
                         termination=Game.Termination.NONE,
@@ -664,18 +667,9 @@ class GameService:
 
     def build_game_record_payload(self, game: Game) -> dict:
         from apps.learning.openings import identify_opening
-        from apps.ratings.models import RatingHistory
 
         state_payload = self.build_game_state_payload(game)
         move_history_uci = [move["uci"] for move in state_payload["moves"]]
-        rating_changes = {}
-        for entry in RatingHistory.objects.filter(game=game):
-            rating_changes[str(entry.player_id)] = {
-                "old_rating": entry.old_rating,
-                "new_rating": entry.new_rating,
-                "rating_delta": entry.rating_delta,
-                "outcome": entry.outcome,
-            }
 
         return {
             **state_payload,
@@ -683,7 +677,21 @@ class GameService:
             "duration_seconds": self._calculate_duration_seconds(game),
             "started_at": game.started_at.isoformat() if game.started_at else None,
             "ended_at": game.ended_at.isoformat() if game.ended_at else None,
-            "rating_changes": rating_changes,
+        }
+
+    def _load_rating_changes(self, game: Game) -> dict:
+        if not game.ratings_applied and game.status != Game.Status.COMPLETED:
+            return {}
+        from apps.ratings.models import RatingHistory
+
+        return {
+            str(entry.player_id): {
+                "old_rating": entry.old_rating,
+                "new_rating": entry.new_rating,
+                "rating_delta": entry.rating_delta,
+                "outcome": entry.outcome,
+            }
+            for entry in RatingHistory.objects.filter(game=game)
         }
 
     def build_game_state_payload(self, game: Game, current_time: datetime | None = None) -> dict:
@@ -691,6 +699,7 @@ class GameService:
         clock_payload = self.build_clock_payload(game, current_time=now)
         is_active = game.status == Game.Status.ACTIVE
         moves_list = [_serialize_move(move) for move in game.moves.order_by("move_number")]
+        rating_changes = self._load_rating_changes(game)
 
         return {
             "game_id": str(game.id),
@@ -698,6 +707,7 @@ class GameService:
             "mode": game.mode,
             "is_rated": game.is_rated,
             "ratings_applied": game.ratings_applied,
+            "rating_changes": rating_changes,
             "status": game.status,
             "result": game.result,
             "termination": game.termination,

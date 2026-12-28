@@ -141,3 +141,18 @@ class AnalyzePositionView(APIView):
         except ValueError as error:
             return Response({"detail": str(error)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(analysis, status=status.HTTP_200_OK)
+
+
+class GameReviewView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request, game_id):
+        requesting_user = request.user if request.user and request.user.is_authenticated else None
+        try:
+            review = ai_game_service.review_game(
+                game_id=game_id,
+                requesting_user=requesting_user,
+            )
+        except GameDomainError as error:
+            return map_domain_error_response(error)
+        return Response(review, status=status.HTTP_200_OK)

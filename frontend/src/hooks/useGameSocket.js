@@ -28,6 +28,7 @@ const WS_EVENTS = {
   RESIGN: 'game.resign',
   DRAW: 'game.draw',
   CLOCK: 'game.clock',
+  CHAT: 'game.chat',
   RECONNECT: 'game.reconnect',
   STATE: 'game.state',
   ERROR: 'game.error',
@@ -53,17 +54,25 @@ function parseInboundMessage(rawData) {
   }
 }
 
-export function useGameSocket({ gameId, enabled = true, onState, onClock, onPlayerStatus, onError }) {
+export function useGameSocket({
+  gameId,
+  enabled = true,
+  onState,
+  onClock,
+  onPlayerStatus,
+  onChat,
+  onError,
+}) {
   const [connectionStatus, setConnectionStatus] = useState(CONNECTION_STATUS.DISCONNECTED)
   const socketRef = useRef(null)
   const reconnectTimerRef = useRef(null)
   const reconnectAttemptRef = useRef(0)
   const unmountedRef = useRef(false)
-  const callbacksRef = useRef({ onState, onClock, onPlayerStatus, onError })
+  const callbacksRef = useRef({ onState, onClock, onPlayerStatus, onChat, onError })
 
   useEffect(() => {
-    callbacksRef.current = { onState, onClock, onPlayerStatus, onError }
-  }, [onState, onClock, onPlayerStatus, onError])
+    callbacksRef.current = { onState, onClock, onPlayerStatus, onChat, onError }
+  }, [onState, onClock, onPlayerStatus, onChat, onError])
 
   const sendEvent = useCallback((eventName, eventPayload = {}) => {
     const activeSocket = socketRef.current
@@ -90,6 +99,7 @@ export function useGameSocket({ gameId, enabled = true, onState, onClock, onPlay
       [WS_EVENTS.STATE]: (payload) => callbacksRef.current.onState?.(payload),
       [WS_EVENTS.CLOCK]: (payload) => callbacksRef.current.onClock?.(payload),
       [WS_EVENTS.PLAYER_STATUS]: (payload) => callbacksRef.current.onPlayerStatus?.(payload),
+      [WS_EVENTS.CHAT]: (payload) => callbacksRef.current.onChat?.(payload),
       [WS_EVENTS.ERROR]: (payload) => callbacksRef.current.onError?.(payload),
     }
 
@@ -171,6 +181,11 @@ export function useGameSocket({ gameId, enabled = true, onState, onClock, onPlay
     [sendEvent]
   )
   const requestClockSync = useCallback(() => sendEvent(WS_EVENTS.CLOCK, {}), [sendEvent])
+  const sendChatMessage = useCallback(
+    (content, messageType = 'TEXT') =>
+      sendEvent(WS_EVENTS.CHAT, { content, message_type: messageType }),
+    [sendEvent]
+  )
 
   return {
     connectionStatus,
@@ -178,5 +193,6 @@ export function useGameSocket({ gameId, enabled = true, onState, onClock, onPlay
     sendResign,
     sendDrawAction,
     requestClockSync,
+    sendChatMessage,
   }
 }

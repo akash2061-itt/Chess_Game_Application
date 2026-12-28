@@ -12,4 +12,7 @@ urlpatterns = [
     path(API_PREFIX, include("apps.matchmaking.urls")),
     path(API_PREFIX, include("apps.ai.urls")),
     path(API_PREFIX, include("apps.learning.urls")),
+    path(API_PREFIX, include("apps.notifications.urls")),
+    path(API_PREFIX, include("apps.social.urls")),
+    path(API_PREFIX, include("apps.chat.urls")),
 ]
