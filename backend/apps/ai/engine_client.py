@@ -1,5 +1,9 @@
+import asyncio
+import concurrent.futures
 import os
 import shutil
+import sys
+import threading
 from abc import ABC, abstractmethod
 
 import chess
@@ -120,6 +124,47 @@ def _evaluate_material_and_center(board: chess.Board, perspective_color: bool) -
     return score
 
 
+def _open_uci_engine(executable_path: str, timeout: float = 10.0) -> chess.engine.SimpleEngine:
+    # Daphne/Twisted sets WindowsSelectorEventLoopPolicy globally on Windows,
+    # which does not support subprocesses. Run the engine thread on a
+    # ProactorEventLoop explicitly so Stockfish works without changing the
+    # global event loop policy.
+    if sys.platform != "win32":
+        return chess.engine.SimpleEngine.popen_uci(executable_path, timeout=timeout)
+
+    future: concurrent.futures.Future[chess.engine.SimpleEngine] = concurrent.futures.Future()
+
+    async def background() -> None:
+        transport, protocol = await chess.engine.UciProtocol.popen(executable_path)
+        threading.current_thread().name = f"SimpleEngine (pid={transport.get_pid()})"
+        simple_engine = chess.engine.SimpleEngine(transport, protocol, timeout=timeout)
+        try:
+            await asyncio.wait_for(protocol.initialize(), timeout)
+            future.set_result(simple_engine)
+            returncode = await protocol.returncode
+            simple_engine.returncode.set_result(returncode)
+        finally:
+            simple_engine.close()
+        await simple_engine.shutdown_event.wait()
+
+    def run_loop() -> None:
+        try:
+            with asyncio.Runner(loop_factory=asyncio.ProactorEventLoop) as runner:
+                runner.run(background())
+            if not future.done():
+                future.cancel()
+        except Exception as exc:
+            if not future.done():
+                future.set_exception(exc)
+
+    threading.Thread(
+        target=run_loop,
+        name=f"SimpleEngine (command={executable_path!r})",
+        daemon=True,
+    ).start()
+    return future.result()
+
+
 class StockfishEngineClient(IChessEngineClient):
     def __init__(self, executable_path: str | None = None):
         if executable_path is not None:
@@ -154,7 +199,7 @@ class StockfishEngineClient(IChessEngineClient):
             raise EngineUnavailableError("No legal moves available for the current position.")
 
         try:
-            with chess.engine.SimpleEngine.popen_uci(self.executable_path) as engine:
+            with _open_uci_engine(self.executable_path) as engine:
                 engine.configure({"Skill Level": config["skill_level"]})
                 limit = chess.engine.Limit(
                     time=config["time_limit_seconds"],
@@ -179,7 +224,7 @@ class StockfishEngineClient(IChessEngineClient):
             return _build_analysis_response(self.engine_name, [])
 
         try:
-            with chess.engine.SimpleEngine.popen_uci(self.executable_path) as engine:
+            with _open_uci_engine(self.executable_path) as engine:
                 limit = chess.engine.Limit(
                     time=AI_ANALYSIS_TIME_LIMIT_SECONDS,
                     depth=AI_ANALYSIS_DEPTH,
@@ -201,7 +246,7 @@ class StockfishEngineClient(IChessEngineClient):
         self._ensure_available()
         results = []
         try:
-            with chess.engine.SimpleEngine.popen_uci(self.executable_path) as engine:
+            with _open_uci_engine(self.executable_path) as engine:
                 limit = chess.engine.Limit(
                     time=AI_REVIEW_TIME_LIMIT_SECONDS,
                     depth=AI_REVIEW_DEPTH,
