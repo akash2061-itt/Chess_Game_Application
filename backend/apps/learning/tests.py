@@ -196,9 +196,9 @@ class DailyPuzzleAPITests(APITestCase):
             format="json",
         )
         self.assertEqual(api_res.status_code, status.HTTP_201_CREATED)
-        self.assertEqual(len(api_res.data), 5)
-        self.assertNotIn("solution", api_res.data[0])
-        self.assertNotIn("solution_uci", api_res.data[0])
+        # When external APIs are unreachable and puzzles already exist,
+        # the API must not fill the bank with hardcoded mate-in-1 templates.
+        self.assertEqual(len(api_res.data), 0)
 
     def test_wrong_move_returns_opponent_best_reply_and_explanation(self):
         lolli_puzzle = Puzzle.objects.create(
@@ -344,17 +344,23 @@ class DailyPuzzleAPITests(APITestCase):
         self.assertIsNone(LichessDailyPuzzleProvider(http_client=offline_client).fetch_puzzle())
         self.assertIsNone(ChessComRandomPuzzleProvider(http_client=offline_client).fetch_puzzle())
 
-        valid_chesscom = {
-            "title": "Boundary Mate",
-            "fen": "6k1/5ppp/8/8/8/8/5PPP/4R1K1 w - - 0 1",
-            "pgn": '[FEN "6k1/5ppp/8/8/8/8/5PPP/4R1K1 w - - 0 1"]\n\n1. Re8# *',
+        valid_storm = {
+            "puzzles": [
+                {
+                    "id": "storm1",
+                    "fen": "r1b2rk1/ppp1nppp/2nq4/1B1p4/8/1P2PN2/P1PP1PPP/RN1QK2R w KQ - 0 8",
+                    "line": "d2d4 d6b4 b1d2 b4b5",
+                    "rating": 1014,
+                }
+            ]
         }
-        fake_client = FakeJsonHttpClient([None, valid_chesscom])
+        fake_client = FakeJsonHttpClient([valid_storm])
         importer = ExternalPuzzleImporter(http_client=fake_client)
         imported = importer.import_unique_puzzles(count=1)
         self.assertEqual(len(imported), 1)
-        self.assertEqual(imported[0].title, "Boundary Mate")
-        self.assertEqual(imported[0].solution_uci, ["e1e8"])
+        self.assertEqual(imported[0].title, "Lichess #storm1")
+        self.assertEqual(imported[0].solution_uci, ["d6b4", "b1d2", "b4b5"])
+        self.assertEqual(imported[0].difficulty, "BEGINNER")
 
     def test_daily_puzzle_enforces_limit_of_three_per_day(self):
         self.client.force_authenticate(user=self.player)

@@ -1,5 +1,6 @@
 import io
 import json
+import random
 import urllib.error
 import urllib.request
 from abc import ABC, abstractmethod
@@ -11,6 +12,8 @@ import chess.pgn
 from .models import Puzzle
 
 LICHESS_DAILY_URL = "https://lichess.org/api/puzzle/daily"
+LICHESS_NEXT_URL = "https://lichess.org/api/puzzle/next"
+LICHESS_STORM_URL = "https://lichess.org/api/storm"
 CHESSCOM_RANDOM_URL = "https://api.chess.com/pub/puzzle/random"
 CHESSCOM_DAILY_URL = "https://api.chess.com/pub/puzzle"
 HTTP_TIMEOUT_SECONDS = 6
@@ -250,20 +253,114 @@ class ChessComRandomPuzzleProvider(ExternalPuzzleProvider):
         )
 
 
+class LichessNextPuzzleProvider(LichessDailyPuzzleProvider):
+    source_name = "LICHESS_NEXT"
+
+    def __init__(
+        self,
+        endpoint_url: str = LICHESS_NEXT_URL,
+        http_client: IJsonHttpClient | None = None,
+    ):
+        super().__init__(endpoint_url, http_client=http_client)
+
+
+class LichessStormBatchProvider:
+    source_name = "LICHESS_STORM"
+
+    def __init__(
+        self,
+        endpoint_url: str = LICHESS_STORM_URL,
+        http_client: IJsonHttpClient | None = None,
+    ):
+        self.endpoint_url = endpoint_url
+        self.http_client = http_client or UrllibJsonHttpClient()
+
+    def _parse_entry(self, entry: dict) -> ExternalPuzzleSpec | None:
+        if not isinstance(entry, dict):
+            return None
+        fen = (entry.get("fen") or "").strip()
+        line_raw = (entry.get("line") or "").strip()
+        puzzle_id = (entry.get("id") or "").strip()
+        rating = entry.get("rating")
+        if not fen or not line_raw or not puzzle_id:
+            return None
+
+        uci_tokens = line_raw.split()
+        if len(uci_tokens) < 2:
+            return None
+
+        board = chess.Board(fen)
+        setup_move = chess.Move.from_uci(uci_tokens[0])
+        if setup_move not in board.legal_moves:
+            return None
+        board.push(setup_move)
+
+        solution_moves = [chess.Move.from_uci(uci) for uci in uci_tokens[1:]]
+        validated_solution = _validate_solution_line(board, solution_moves)
+        if validated_solution is None:
+            return None
+
+        end_board = board.copy()
+        for uci in validated_solution:
+            end_board.push(chess.Move.from_uci(uci))
+
+        if end_board.is_checkmate():
+            mate_moves = (len(validated_solution) + 1) // 2
+            theme = f"Mate in {mate_moves}" if mate_moves <= 4 else "Checkmate"
+        elif len(board.piece_map()) <= 10:
+            theme = "Endgame"
+        else:
+            theme = "Tactics"
+
+        difficulty = _rating_to_difficulty(rating)
+        side = "White" if board.turn == chess.WHITE else "Black"
+        rating_label = rating if rating is not None else "?"
+        return ExternalPuzzleSpec(
+            title=f"Lichess #{puzzle_id}",
+            fen=board.fen(),
+            solution_uci=validated_solution,
+            difficulty=difficulty,
+            theme=theme,
+            hint=f"{side} to move — find the best tactical sequence (Rating {rating_label}).",
+            source=self.source_name,
+        )
+
+    def fetch_puzzles(self) -> list[ExternalPuzzleSpec]:
+        payload = self.http_client.get_json(self.endpoint_url)
+        if not isinstance(payload, dict):
+            return []
+        entries = payload.get("puzzles")
+        if not isinstance(entries, list):
+            return []
+        specs: list[ExternalPuzzleSpec] = []
+        for entry in entries:
+            try:
+                spec = self._parse_entry(entry)
+                if spec is not None:
+                    specs.append(spec)
+            except (KeyError, TypeError, ValueError):
+                continue
+        random.shuffle(specs)
+        return specs
+
+
 class ExternalPuzzleImporter:
     def __init__(
         self,
         providers: tuple[ExternalPuzzleProvider, ...] | None = None,
         repeat_provider: ExternalPuzzleProvider | None = None,
+        batch_provider: LichessStormBatchProvider | None = None,
         http_client: IJsonHttpClient | None = None,
     ):
         shared_client = http_client or UrllibJsonHttpClient()
         self.providers = providers or (
             LichessDailyPuzzleProvider(http_client=shared_client),
-            ChessComRandomPuzzleProvider(CHESSCOM_DAILY_URL, http_client=shared_client),
+            LichessNextPuzzleProvider(http_client=shared_client),
         )
-        self.repeat_provider = repeat_provider or ChessComRandomPuzzleProvider(
-            CHESSCOM_RANDOM_URL,
+        self.repeat_provider = repeat_provider or LichessNextPuzzleProvider(
+            http_client=shared_client,
+        )
+        self.batch_provider = batch_provider or LichessStormBatchProvider(
             http_client=shared_client,
         )
 
@@ -286,10 +383,63 @@ class ExternalPuzzleImporter:
             existing_titles=existing_titles,
         )
 
-    def import_unique_puzzles(self, *, count: int = 5) -> list[Puzzle]:
+    def import_unique_puzzles(
+        self,
+        *,
+        count: int = 5,
+        difficulty: str | None = None,
+        theme: str | None = None,
+    ) -> list[Puzzle]:
         existing_fens = set(Puzzle.objects.values_list("fen", flat=True))
         existing_titles = set(Puzzle.objects.values_list("title", flat=True))
+        target_difficulty = difficulty.strip().upper() if difficulty else None
+        target_theme = theme.strip().lower() if theme else None
         imported: list[Puzzle] = []
+
+        def matches(spec: ExternalPuzzleSpec | None) -> bool:
+            if spec is None:
+                return False
+            if target_difficulty and spec.difficulty != target_difficulty:
+                return False
+            if target_theme and target_theme not in spec.theme.lower():
+                return False
+            return True
+
+        for spec in self.batch_provider.fetch_puzzles():
+            if len(imported) >= count:
+                break
+            if not matches(spec):
+                continue
+            saved = self._try_save(spec, existing_fens, existing_titles)
+            if saved is not None:
+                imported.append(saved)
+
+        if len(imported) >= count:
+            return imported
+
+
+        def matches(spec: ExternalPuzzleSpec | None) -> bool:
+            if spec is None:
+                return False
+            if target_difficulty and spec.difficulty != target_difficulty:
+                return False
+            if target_theme and target_theme not in spec.theme.lower():
+                return False
+            return True
+
+        # Fetch a full unauthenticated Lichess Storm batch (~137 real puzzles in 1 call).
+        for spec in self.batch_provider.fetch_puzzles():
+            if len(imported) >= count:
+                break
+            if not matches(spec):
+                continue
+            saved = self._try_save(spec, existing_fens, existing_titles)
+            if saved is not None:
+                imported.append(saved)
+
+        if len(imported) >= count:
+            return imported
+
         attempts = 0
         max_attempts = max(count * 3, 6)
 
@@ -297,13 +447,19 @@ class ExternalPuzzleImporter:
             if len(imported) >= count:
                 break
             attempts += 1
-            saved = self._try_save(provider.fetch_puzzle(), existing_fens, existing_titles)
+            spec = provider.fetch_puzzle()
+            if not matches(spec):
+                continue
+            saved = self._try_save(spec, existing_fens, existing_titles)
             if saved is not None:
                 imported.append(saved)
 
         while len(imported) < count and attempts < max_attempts:
             attempts += 1
-            saved = self._try_save(self.repeat_provider.fetch_puzzle(), existing_fens, existing_titles)
+            spec = self.repeat_provider.fetch_puzzle()
+            if not matches(spec):
+                continue
+            saved = self._try_save(spec, existing_fens, existing_titles)
             if saved is not None:
                 imported.append(saved)
 

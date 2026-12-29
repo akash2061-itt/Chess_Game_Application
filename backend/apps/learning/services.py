@@ -22,6 +22,9 @@ from .strategies import PuzzleCoach, PuzzleMoveValidator, get_puzzle_strategy
 def ensure_puzzles_exist() -> None:
     if Puzzle.objects.exists():
         return
+    imported = ExternalPuzzleImporter().import_unique_puzzles(count=30)
+    if imported:
+        return
     DynamicPuzzleFactory().generate_and_persist(count=20, include_games=True)
 
 
@@ -121,10 +124,16 @@ class PuzzleService:
     ) -> list[dict]:
         bounded_count = max(1, min(int(count), 30))
         created: list[Puzzle] = []
-        if use_external and not difficulty and not theme:
-            created.extend(self.external_importer.import_unique_puzzles(count=bounded_count))
+        if use_external:
+            created.extend(
+                self.external_importer.import_unique_puzzles(
+                    count=bounded_count,
+                    difficulty=difficulty,
+                    theme=theme,
+                )
+            )
         remaining = bounded_count - len(created)
-        if remaining > 0:
+        if remaining > 0 and (not use_external or (not created and not Puzzle.objects.exists())):
             created.extend(
                 self.puzzle_factory.generate_and_persist(
                     count=remaining,
