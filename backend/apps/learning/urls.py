@@ -1,0 +1,93 @@
+from django.urls import path
+
+from config.constants import API_ROUTES, URL_NAMES
+
+from .views import (
+    DailyPuzzleView,
+    OpeningDetailView,
+    OpeningsLibraryView,
+    OpeningsSyncView,
+    PuzzleBattleDetailView,
+    PuzzleBattleMoveView,
+    PuzzleBattleQueueView,
+    PuzzleBattleResignView,
+    PuzzleGenerateView,
+    PuzzleHistoryView,
+    PuzzleListView,
+    PuzzleRushRunsView,
+    PuzzleRushSummaryView,
+    SubmitPuzzleAttemptView,
+)
+
+urlpatterns = [
+    path(
+        API_ROUTES["PUZZLES_LIST"],
+        PuzzleListView.as_view(),
+        name=URL_NAMES["PUZZLES_LIST"],
+    ),
+    path(
+        API_ROUTES["PUZZLES_GENERATE"],
+        PuzzleGenerateView.as_view(),
+        name=URL_NAMES["PUZZLES_GENERATE"],
+    ),
+    path(
+        API_ROUTES["PUZZLES_DAILY"],
+        DailyPuzzleView.as_view(),
+        name=URL_NAMES["PUZZLES_DAILY"],
+    ),
+    path(
+        API_ROUTES["PUZZLES_ATTEMPT"],
+        SubmitPuzzleAttemptView.as_view(),
+        name=URL_NAMES["PUZZLES_ATTEMPT"],
+    ),
+    path(
+        API_ROUTES["PUZZLES_HISTORY"],
+        PuzzleHistoryView.as_view(),
+        name=URL_NAMES["PUZZLES_HISTORY"],
+    ),
+    path(
+        API_ROUTES["PUZZLES_RUSH"],
+        PuzzleRushSummaryView.as_view(),
+        name=URL_NAMES["PUZZLES_RUSH"],
+    ),
+    path(
+        API_ROUTES["PUZZLES_RUSH_RUNS"],
+        PuzzleRushRunsView.as_view(),
+        name=URL_NAMES["PUZZLES_RUSH_RUNS"],
+    ),
+    path(
+        API_ROUTES["PUZZLES_BATTLE_QUEUE"],
+        PuzzleBattleQueueView.as_view(),
+        name=URL_NAMES["PUZZLES_BATTLE_QUEUE"],
+    ),
+    path(
+        API_ROUTES["PUZZLES_BATTLE_DETAIL"],
+        PuzzleBattleDetailView.as_view(),
+        name=URL_NAMES["PUZZLES_BATTLE_DETAIL"],
+    ),
+    path(
+        API_ROUTES["PUZZLES_BATTLE_MOVE"],
+        PuzzleBattleMoveView.as_view(),
+        name=URL_NAMES["PUZZLES_BATTLE_MOVE"],
+    ),
+    path(
+        API_ROUTES["PUZZLES_BATTLE_RESIGN"],
+        PuzzleBattleResignView.as_view(),
+        name=URL_NAMES["PUZZLES_BATTLE_RESIGN"],
+    ),
+    path(
+        API_ROUTES["LEARNING_OPENINGS"],
+        OpeningsLibraryView.as_view(),
+        name=URL_NAMES["LEARNING_OPENINGS"],
+    ),
+    path(
+        API_ROUTES["LEARNING_OPENINGS_SYNC"],
+        OpeningsSyncView.as_view(),
+        name=URL_NAMES["LEARNING_OPENINGS_SYNC"],
+    ),
+    path(
+        API_ROUTES["LEARNING_OPENING_DETAIL"],
+        OpeningDetailView.as_view(),
+        name=URL_NAMES["LEARNING_OPENING_DETAIL"],
+    ),
+]
